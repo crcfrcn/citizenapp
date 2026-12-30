@@ -195,6 +195,10 @@ void main() {
               .having((e) => e.errorCode, '错误码', 'session_unavailable'),
         ),
       );
+      expect(AppLog.recentChatTiming().last, contains(
+        'route=${request.route} operation=${request.name} '
+        'http=503 error_code=session_unavailable',
+      ));
     }
     await expectLater(
       session(),
@@ -215,6 +219,10 @@ void main() {
       '/api/citizenserve/user/devices',
       '/api/citizenserve/user/sessions',
     ]);
+    expect(AppLog.recentChatTiming().last, contains(
+      'route=/api/citizenserve/user/sessions operation=session '
+      'http=none transport_code=network_transport_failed',
+    ));
   });
   test('真实429 RPC限额保留固定错误码且不自动重试', () async {
     var calls = 0;
@@ -2223,6 +2231,33 @@ void _chatAccessTests() {
       'wss://square.test/api/citizenserve/chat/realtime',
     );
     expect(access.accessToken, 'opaque-token');
+    expect(AppLog.recentChatTiming(), contains(matches(
+      'stage=connection_chat_access .*device_ref=[a-f0-9]{12} .*'
+      'method=POST route=/api/citizenserve/chat/access .*http=200 error_code=none',
+    )));
+  });
+
+  test('聊天许可保留设备核对的实际HTTP和原始错误码', () async {
+    var requests = 0;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((_) async {
+        requests++;
+        return http.Response('{"error_code":"chat_device_not_registered"}', 403);
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.fetchChatAccess(session: session, deviceId: testMlsDeviceId),
+      throwsA(isA<SquareApiException>()
+          .having((error) => error.statusCode, 'HTTP', 403)
+          .having((error) => error.errorCode, '首错', 'chat_device_not_registered')),
+    );
+    expect(requests, 1);
+    expect(AppLog.recentChatTiming(), contains(matches(
+      'stage=connection_chat_access .*device_ref=[a-f0-9]{12} .*'
+      'http=403 error_code=chat_device_not_registered',
+    )));
   });
   // 保留原正向与拒绝断言；补齐默认、显式及自定义安全端口的边界。 / Keep the original positive and reject assertions; complete the boundaries of default, explicit and custom security ports.
   for (final endpoints in const [

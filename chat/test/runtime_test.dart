@@ -3706,6 +3706,8 @@ void _runRuntimeSync() {
     await Future<void>.delayed(Duration.zero);
     expect(appPush.lastNetworkAvailability, false);
     final f = await _Fixture.create(appPush: appPush);
+    const skipped = 'stage=connection_network_skipped code=network_unavailable';
+    final before = recentChatTiming().where((line) => line.endsWith(skipped)).length;
     final ready = Completer<void>();
     final first = await f.runtime.startRealtimeSync(
       onNotice: () async {},
@@ -3716,6 +3718,8 @@ void _runRuntimeSync() {
     final second = await f.runtime.startRealtimeSync(onNotice: () async {});
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     expect(f.transportCreates, 0);
+    expect(recentChatTiming().where((line) => line.endsWith(skipped)),
+        hasLength(before + 1));
 
     emit(true);
     emit(true);

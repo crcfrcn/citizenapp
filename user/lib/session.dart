@@ -943,23 +943,44 @@ class SquareSessionProvider implements MembershipSessionProvider {
     required ServiceUserIdentity expectedUser,
     required String expectedAccountId,
   }) async {
-    final session = await ensureChatSession();
-    final identity = await _sessionAuthentication.readIdentity();
-    if (identity.user != expectedUser ||
-        identity.accountId != expectedAccountId ||
-        identity.deviceId != deviceId) {
-      throw const MlsAuthenticationException(
-        '聊天许可身份已变化',
-        code: 'identityChanged',
-      );
+    late final SquareSession session;
+    late final MlsAuthenticationIdentity identity;
+    var stage = 'connection_base_session';
+    String? diagnostic;
+    final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+    try {
+      final current = await ensureChatSession();
+      AppLog.chatConnection(stage, deviceId: deviceId,
+          elapsedMicros: timer?.elapsedMicroseconds,
+          code: current == null ? 'chat_session_unavailable' : null);
+      stage = 'connection_device_check';
+      timer?.reset();
+      identity = await _sessionAuthentication.readIdentity();
+      if (identity.user != expectedUser ||
+          identity.accountId != expectedAccountId ||
+          identity.deviceId != deviceId) {
+        throw const MlsAuthenticationException(
+          '聊天许可身份已变化',
+          code: 'identityChanged',
+        );
+      }
+      if (current == null ||
+          current.userIdentity != expectedUser ||
+          current.accountId != expectedAccountId ||
+          current.deviceId != deviceId) {
+        diagnostic = current == null ? 'chat_session_unavailable' : 'chat_session_device_mismatch';
+        throw const SquareApiException('聊天会话与当前用户绑定不一致');
+      }
+      await _sessionAuthentication.requireCurrent(identity);
+      session = current;
+      AppLog.chatConnection(stage, deviceId: deviceId,
+          elapsedMicros: timer?.elapsedMicroseconds);
+    } catch (error) {
+      AppLog.chatConnection(stage, deviceId: deviceId,
+          elapsedMicros: timer?.elapsedMicroseconds,
+          code: diagnostic ?? _chatServiceCode(error));
+      rethrow;
     }
-    if (session == null ||
-        session.userIdentity != expectedUser ||
-        session.accountId != expectedAccountId ||
-        session.deviceId != deviceId) {
-      throw const SquareApiException('聊天会话与当前用户绑定不一致');
-    }
-    await _sessionAuthentication.requireCurrent(identity);
     final access = await _client.fetchChatAccess(
       session: session,
       deviceId: deviceId,
@@ -1286,8 +1307,26 @@ mixin _SessionApi on _UserTransport {
     String body, {
     String? sessionToken,
     Map<String, String> proofHeaders = const {},
+    String? chatDeviceId,
   }) async {
     final stage = request.stage;
+    final timer = chatDeviceId != null && AppLog.diagnosticsEnabled
+        ? (Stopwatch()..start()) : null;
+    int? receivedStatus;
+    String? parseCode;
+    void record([String? code]) {
+      if (timer == null) return;
+      AppLog.chatConnection(
+        'connection_auth_http',
+        deviceId: chatDeviceId,
+        route: request.route,
+        operation: request.name,
+        status: receivedStatus,
+        code: parseCode ?? code,
+        parse: parseCode != null,
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
+    }
     try {
       final response = await _http
           .post(
@@ -1301,22 +1340,27 @@ mixin _SessionApi on _UserTransport {
           )
           .timeout(const Duration(seconds: 20));
       final statusCode = response.statusCode;
-      return (
-        response: decodeServiceResponse(
+      receivedStatus = statusCode;
+      final data = decodeServiceResponse(
           response,
           stage: stage,
           onParseFailure: statusCode >= 200 && statusCode < 300
-              ? (code) => request._recordParseFailure(statusCode, code)
+              ? (code) {
+                  parseCode = code;
+                  request._recordParseFailure(statusCode, code);
+                }
               : null,
-        ),
-        statusCode: statusCode,
       );
+      record();
+      return (response: data, statusCode: statusCode);
     } on SquareApiException catch (error, stack) {
+      record(_chatServiceCode(error));
       Error.throwWithStackTrace(
         SquareAuthenticationException(request, error),
         stack,
       );
     } on Object catch (error, stack) {
+      record(_chatServiceCode(error));
       final message = switch (error) {
         SocketException() => '网络连接失败',
         TimeoutException() => '网络请求超时',
@@ -1360,6 +1404,7 @@ mixin _SessionApi on _UserTransport {
       request,
       body,
       proofHeaders: headers,
+      chatDeviceId: identity.deviceId,
     );
     await _requireAuthenticationCurrent(identity, authentication, generation);
     const fields = {
@@ -1503,6 +1548,7 @@ mixin _SessionApi on _UserTransport {
       request,
       body,
       proofHeaders: headers,
+      chatDeviceId: identity.deviceId,
     );
     await _requireAuthenticationCurrent(identity, authentication, generation);
     final nonce = response['nonce_id'];
@@ -1576,6 +1622,7 @@ mixin _SessionApi on _UserTransport {
       request,
       body,
       proofHeaders: headers,
+      chatDeviceId: identity.deviceId,
     );
     await _requireAuthenticationCurrent(identity, authentication, generation);
     const fields = {'is_ok', 'cid_number', 'device_id', 'user'};
@@ -1698,7 +1745,49 @@ mixin _SessionApi on _UserTransport {
     if (deviceId != session.deviceId) {
       throw const SquareApiException('聊天许可设备不一致');
     }
-    final data = await postProtectedJson('/chat/access', {}, session: session);
+    const route = '/chat/access';
+    final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+    int? status;
+    String? parseCode;
+    var parsing = false;
+    void record([String? code]) {
+      AppLog.chatConnection(
+        'connection_chat_access',
+        deviceId: deviceId,
+        route: '/api/citizenserve$route',
+        status: status,
+        code: code,
+        parse: code != null && parsing,
+        elapsedMicros: timer?.elapsedMicroseconds,
+      );
+    }
+    try {
+      await session.validateCurrent();
+      final response = await protectedJsonRequest(
+        http.Request('POST', serviceUri(route))
+          ..followRedirects = false
+          ..body = '{}',
+        session,
+      );
+      final received = response.statusCode;
+      status = received;
+      await session.validateCurrent();
+      parsing = received >= 200 && received < 300;
+      final data = decodeServiceResponse(response,
+          onParseFailure: parsing ? (code) => parseCode = code : null);
+      final access = _decodeChatAccess(data, session);
+      record();
+      return access;
+    } catch (error) {
+      record(parseCode ?? (parsing ? 'invalid_chat_access_receipt' : _chatServiceCode(error)));
+      rethrow;
+    }
+  }
+
+  CitizenServeChatAccess _decodeChatAccess(
+    Map<String, dynamic> data,
+    SquareSession session,
+  ) {
     final realtimeValue = requireResponseString(data, 'realtime_url');
     final realtime = Uri.tryParse(realtimeValue);
     // Dart未定义WSS默认端口，还会把显式:0规范化掉；从原文按安全443计算， / Dart does not define the default port of WSS, and will also standardize the explicit: 0; from the original text, it is calculated according to security 443,
@@ -1750,3 +1839,15 @@ mixin _SessionApi on _UserTransport {
     );
   }
 }
+
+String _chatServiceCode(Object error) => switch (error) {
+  SquareApiException(:final errorCode?) => errorCode,
+  MlsAuthenticationException(:final code) => code,
+  AccountSecurityException(:final code) => code,
+  SquarePreflightException(:final code) => code,
+  TimeoutException() => 'timeout',
+  SocketException() => 'socket_error',
+  http.ClientException() => 'network_transport_failed',
+  FormatException() => 'format_invalid',
+  _ => 'operation_failed',
+};

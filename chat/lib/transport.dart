@@ -359,6 +359,7 @@ Future<ChatSocket> _connectIoSocket(
   Uri uri,
   String bearerToken,
   HttpClient client,
+  void Function(String code, int? status) onFailure,
 ) async {
   if (uri.scheme != 'wss' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
     throw const ChatConnectionException('realtime_url_invalid');
@@ -386,6 +387,17 @@ Future<ChatSocket> _connectIoSocket(
     return await opening.timeout(_responseDeadline);
   } catch (error) {
     abandoned = true;
+    final status = error is WebSocketException ? error.httpStatusCode : null;
+    onFailure(
+      status != null ? 'realtime_http_$status' : switch (error) {
+        ChatConnectionException(:final code) => code,
+        TimeoutException() => 'realtime_handshake_timeout',
+        HandshakeException() => 'tls_handshake_failed',
+        SocketException() => 'socket_error',
+        _ => 'realtime_socket_failed',
+      },
+      status,
+    );
     client.close(force: true);
     if (error is ChatConnectionException) {
       rethrow;
@@ -402,8 +414,8 @@ Future<ChatSocket> _connectIoSocket(
           502,
           503,
           504,
-        }.contains(error.httpStatusCode)) {
-      throw ChatConnectionException('realtime_http_${error.httpStatusCode}');
+        }.contains(status)) {
+      throw ChatConnectionException('realtime_http_$status');
     }
     throw const ChatConnectionException('realtime_socket_failed');
   }
@@ -587,6 +599,21 @@ final class ChatConnection
   }
 
   Future<void> _connectOnce(int generation, Completer<void> completer) async {
+    const route = '/api/citizenserve/chat/realtime';
+    final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+    var stage = 'connection_access_prepare';
+    int? upgradeStatus;
+    String? handshakeError;
+    void trace(String stage, {String? code, bool websocket = true}) {
+      AppLog.chatConnection(
+        stage,
+        deviceId: identity.deviceId,
+        route: websocket ? route : null,
+        status: websocket ? upgradeStatus : null,
+        code: code,
+        elapsedMicros: timer?.elapsedMicroseconds,
+      );
+    }
     try {
       final access = await _accessProvider().timeout(
         _responseDeadline,
@@ -599,6 +626,9 @@ final class ChatConnection
       var abandoned = false;
       final connector = _socketConnector;
       Future<ChatSocket> socketFuture;
+      stage = 'connection_wss_upgrade';
+      trace('connection_wss_start');
+      timer?.reset();
       if (connector == null) {
         final client = HttpClient();
         _handshakeClient = client;
@@ -606,6 +636,10 @@ final class ChatConnection
           access.realtimeUrl,
           access.accessToken,
           client,
+          (code, status) {
+            handshakeError = code;
+            upgradeStatus = status;
+          },
         );
       } else {
         socketFuture = connector(access.realtimeUrl, access.accessToken);
@@ -623,11 +657,15 @@ final class ChatConnection
         socket = await opening.timeout(_responseDeadline);
       } catch (error) {
         abandoned = true;
+        handshakeError ??= error is TimeoutException
+            ? 'realtime_handshake_timeout'
+            : chatConnectionCode(error);
         if (error is ChatConnectionException) {
           rethrow;
         }
         throw const ChatConnectionException('realtime_socket_failed');
       }
+      if (connector == null) upgradeStatus = HttpStatus.switchingProtocols;
       _ensureCurrent(generation);
       _handshakeClient =
           null; // 升级后由 _IoChatSocket 接管同一 client。 / After the upgrade, _IoChatSocket will take over the same client.
@@ -636,6 +674,9 @@ final class ChatConnection
         await _closeResources();
         throw const ChatConnectionException('realtime_protocol_invalid');
       }
+      trace(stage);
+      stage = 'connection_wss_ready';
+      timer?.reset();
       _socket = socket;
       _access = access;
       _readySuccess = false;
@@ -673,11 +714,15 @@ final class ChatConnection
       await readyFuture;
       _ensureCurrent(generation);
       _readySuccess = true;
+      trace(stage);
       lastRealtimeDiagnosticCode = null;
       if (!completer.isCompleted) {
         completer.complete();
       }
     } catch (error, stackTrace) {
+      trace(stage,
+          code: handshakeError ?? chatConnectionCode(error),
+          websocket: stage != 'connection_access_prepare');
       if (!completer.isCompleted) {
         completer.completeError(error, stackTrace);
       }

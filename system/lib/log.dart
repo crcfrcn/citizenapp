@@ -26,6 +26,13 @@ class AppLog {
   static final _chatToken = RegExp(r'^[a-z][a-z0-9_]{0,63}$');
   static final _chatReference = RegExp(r'^[a-f0-9]{12}$');
   static final _authOperation = RegExp(r'^[a-z][a-zA-Z0-9]{0,63}$');
+  static final _diagnosticCode = RegExp(r'^[a-z][a-zA-Z0-9_]{0,63}$');
+  static const _chatRoutes = {
+    '/api/citizenserve/user/sessions': 'POST',
+    '/api/citizenserve/user/devices': 'POST',
+    '/api/citizenserve/chat/access': 'POST',
+    '/api/citizenserve/chat/realtime': 'GET',
+  };
 
   /// 只接收固定字段和短引用。调用方交付的业务正文和路径没有序列化入口。
   static void recordChatTiming(
@@ -34,13 +41,14 @@ class AppLog {
     String? reference,
     String? dispatchReference,
     String? pendingReference,
+    String? deviceReference,
     int? elapsedMicros,
     String? code,
     ({String route, String operation, int? status, String? code, bool parse})?
         authentication,
   }) {
     if (!diagnosticsEnabled || !_chatToken.hasMatch(stage) ||
-        [reference, dispatchReference, pendingReference].nonNulls.any(
+        [reference, dispatchReference, pendingReference, deviceReference].nonNulls.any(
           (value) => !_chatReference.hasMatch(value),
         )) return;
     final fields = StringBuffer('ms=$ms stage=$stage');
@@ -48,27 +56,58 @@ class AppLog {
     if (elapsedMicros != null) fields.write(' elapsed_us=$elapsedMicros');
     if (dispatchReference != null) fields.write(' dispatch_ref=$dispatchReference');
     if (pendingReference != null) fields.write(' pending_ref=$pendingReference');
+    if (deviceReference != null) fields.write(' device_ref=$deviceReference');
     if (authentication case final auth?) {
-      if (const {
-            '/api/citizenserve/user/sessions',
-            '/api/citizenserve/user/devices',
-          }.contains(auth.route) &&
+      final method = _chatRoutes[auth.route];
+      if (method != null &&
           _authOperation.hasMatch(auth.operation)) {
         final status = auth.status;
         final hasStatus = status != null && status >= 100 && status <= 599;
         final key = auth.parse ? 'parse_code' : (hasStatus ? 'error_code' : 'transport_code');
         final error = auth.code;
-        final value = error != null && _chatToken.hasMatch(error) ? error : 'none';
-        fields.write(' method=POST route=${auth.route} operation=${auth.operation}'
+        final value = error != null && _diagnosticCode.hasMatch(error) ? error : 'none';
+        fields.write(' method=$method route=${auth.route} operation=${auth.operation}'
             ' http=${hasStatus ? status : 'none'} $key=$value');
       }
     }
     if (code != null && code != 'ok') {
-      fields.write(' code=${_chatToken.hasMatch(code) ? code : 'operation_failed'}');
+      fields.write(' code=${_diagnosticCode.hasMatch(code) ? code : 'operation_failed'}');
     }
     _pruneChatTiming(ms);
     if (_chatTiming.length >= 500) _chatTiming.removeAt(0);
     _chatTiming.add((ms: ms, text: fields.toString()));
+  }
+
+  /// 连接取证沿用本机缓冲。设备引用与 Worker 对齐，未收到 HTTP 响应时留空。
+  static void chatConnection(
+    String stage, {
+    String? deviceId,
+    String? route,
+    String? operation,
+    int? status,
+    String? code,
+    bool parse = false,
+    int? elapsedMicros,
+  }) {
+    if (!diagnosticsEnabled) return;
+    recordChatTiming(
+      DateTime.now().millisecondsSinceEpoch,
+      stage: stage,
+      deviceReference: deviceId == null
+          ? null
+          : crypto.sha256.convert(utf8.encode(deviceId)).toString().substring(0, 12),
+      elapsedMicros: elapsedMicros,
+      code: route == null ? code : null,
+      authentication: route == null
+          ? null
+          : (
+              route: route,
+              operation: operation ?? 'connect',
+              status: status,
+              code: code,
+              parse: parse,
+            ),
+    );
   }
 
   static List<String> recentChatTiming() {

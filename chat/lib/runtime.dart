@@ -6052,14 +6052,20 @@ class ChatRuntime {
     required Future<void> Function() onNotice,
     Future<void> Function(bool ready)? onConnectionChanged,
   }) async {
-    _ensureActive();
-    final account = await _readAccount();
-    // App账户读取期间可能已经关闭实例，必须在登记 hub 前再次确认。 / The instance may have been closed during the reading of the App account, and it must be confirmed again before registering the hub.
-    _ensureActive();
-    if (_blockedAccountIds.contains(account.accountId)) {
-      throw StateError('Chat 账户上下文正在失效，禁止启动实时会话');
+    late final _ChatRealtimeHub hub;
+    try {
+      _ensureActive();
+      final account = await _readAccount();
+      // 账户读取期间可能关闭实例，登记前再核对。
+      _ensureActive();
+      if (_blockedAccountIds.contains(account.accountId)) {
+        throw StateError('Chat 账户上下文正在失效，禁止启动实时会话');
+      }
+      hub = await _realtimeHub(account);
+    } catch (error) {
+      AppLog.chatConnection('connection_account', code: chatConnectionCode(error));
+      rethrow;
     }
-    final hub = await _realtimeHub(account);
     final listener = _ChatRealtimeListener(
       onNotice: onNotice,
       onConnectionChanged: onConnectionChanged,
@@ -6127,6 +6133,11 @@ class ChatRuntime {
       return Future<bool>.value(true);
     }
     if (_appPushService?.lastNetworkAvailability == false) {
+      const code = 'network_unavailable';
+      if (hub.diagnosticCode != code) {
+        hub.diagnosticCode = code;
+        AppLog.chatConnection('connection_network_skipped', code: code);
+      }
       return Future<bool>.value(false);
     }
     // 页面进入与待发唤醒都在这里遵守账户退避，不能重开物理连接。 / Entering the page and waking up are here to comply with the account withdrawal, and the physical connection cannot be re-opened.
@@ -6556,6 +6567,7 @@ class ChatRuntime {
       final hub = _realtimeHubs[account.accountId];
       if (hub != null && hub.diagnosticCode != diagnostic) {
         hub.diagnosticCode = diagnostic;
+        AppLog.chatConnection('connection_$stage', code: chatConnectionCode(error));
         debugPrint('[ChatTrace] direction=connection stage=$stage code=$code');
       }
       rethrow;
@@ -8246,6 +8258,17 @@ final class ChatException implements Exception {
   @override
   String toString() => 'ChatException(${code.name}: $message)';
 }
+
+/// 连接报告保留现有结构化错误码，动态异常正文不进入日志。
+String chatConnectionCode(Object error) => switch (error) {
+  SquareApiException(:final errorCode?) => errorCode,
+  MlsAuthenticationException(:final code) => code,
+  AccountSecurityException(:final code) => code,
+  TimeoutException() => 'timeout',
+  SocketException() => 'socket_error',
+  HandshakeException() => 'tls_handshake_failed',
+  _ => chatDiagnosticCode(error),
+};
 
 /// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
 String chatDiagnosticCode(Object error) {

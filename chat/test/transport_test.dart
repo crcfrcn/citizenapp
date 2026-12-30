@@ -330,6 +330,9 @@ void _registerChatConnectionLifecycle() {
       transport.connect(),
       throwsA(isA<ChatConnectionException>()),
     );
+    expect(recentChatTiming(), contains(matches(
+      'stage=connection_wss_ready .*http=none transport_code=realtime_ready_invalid',
+    )));
     await transport.connect();
     expect(reads, 2);
     expect(sockets.first.closes, 1);
@@ -709,6 +712,11 @@ void _registerChatServerConnection() {
       expect(client.requests, 1);
       expect(client.request.followRedirects, isFalse);
       expect(client.request.response.socket.destroyed, isTrue);
+      expect(recentChatTiming(), contains(matches(
+        'stage=connection_wss_upgrade .*device_ref=[a-f0-9]{12} .*'
+        'method=GET route=/api/citizenserve/chat/realtime .*'
+        'http=$status error_code=realtime_http_$status',
+      )));
     });
   }
 
@@ -1019,6 +1027,10 @@ void _registerChatServerConnection() {
       final stop = await transport.connectRealtime(
         onEvent: (event) async => events.add(event),
       );
+      expect(recentChatTiming(), contains(matches(
+        'stage=connection_wss_ready .*device_ref=[a-f0-9]{12} .*'
+        'route=/api/citizenserve/chat/realtime .*http=none',
+      )));
       const outboundId = 'diagnostic-outbound';
       final outbound = EncryptedMessage(
         messageId: outboundId,
