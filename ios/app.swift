@@ -21,6 +21,8 @@ import UserNotifications
   private var securityChannel: FlutterMethodChannel?
   private var networkChannel: FlutterEventChannel?
   private let networkChanges = NetworkChanges()
+  fileprivate let chatOpens = ChatNotificationOpens()
+  private var chatOpenChannel: FlutterEventChannel?
   private var permissionsChannel: FlutterMethodChannel?
   private var chatMediaChannel: ChatMediaChannel?
   private var chatStorageChannel: ChatStorageChannel?
@@ -34,6 +36,7 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    chatOpens.install()
     let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
 
     NotificationCenter.default.addObserver(
@@ -166,6 +169,9 @@ import UserNotifications
     let networkChannel = FlutterEventChannel(name: "citizenapp/network", binaryMessenger: binaryMessenger)
     networkChannel.setStreamHandler(networkChanges)
     self.networkChannel = networkChannel
+    let chatOpenChannel = FlutterEventChannel(name: "citizenapp/chat_open", binaryMessenger: binaryMessenger)
+    chatOpenChannel.setStreamHandler(chatOpens)
+    self.chatOpenChannel = chatOpenChannel
 
     let permissionsChannel = FlutterMethodChannel(
       name: "citizenapp/permissions",
@@ -561,6 +567,9 @@ class SceneDelegate: FlutterSceneDelegate {
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
+    if let response = connectionOptions.notificationResponse {
+      (UIApplication.shared.delegate as? AppDelegate)?.chatOpens.capture(response)
+    }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     guard let window, let windowScene = scene as? UIWindowScene,
           let controller = window.rootViewController as? FlutterViewController,
@@ -678,6 +687,71 @@ private final class NetworkChanges: NSObject, FlutterStreamHandler {
     return nil
   }
   deinit { monitor?.cancel() }
+}
+
+/// 原生 APNs 点击只交付邮箱唤醒，其他通知沿用现有代理。
+final class ChatNotificationOpens: NSObject, FlutterStreamHandler, UNUserNotificationCenterDelegate {
+  private weak var downstream: UNUserNotificationCenterDelegate?
+  private var sink: FlutterEventSink?
+  private var pending: [String: String]?
+
+  func install() {
+    let center = UNUserNotificationCenter.current()
+    downstream = center.delegate
+    center.delegate = self
+  }
+
+  static func payload(_ userInfo: [AnyHashable: Any]) -> [String: String]? {
+    guard userInfo["event"] as? String == "chat_wake",
+          let id = userInfo["notice_id"] as? String,
+          id.utf8.count == 64,
+          id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+    else { return nil }
+    return ["event": "chat_wake", "notice_id": id]
+  }
+
+  func capture(_ response: UNNotificationResponse) {
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+          let payload = Self.payload(response.notification.request.content.userInfo)
+    else { return }
+    // 冷启动时引擎的事件订阅可能尚未建立。
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      if let sink = self.sink { sink(payload) } else { self.pending = payload }
+    }
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    let saved = pending
+    pending = nil
+    if let saved { events(saved) }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    capture(response)
+    if downstream?.userNotificationCenter?(
+      center, didReceive: response, withCompletionHandler: completionHandler
+    ) == nil { completionHandler() }
+  }
+
+  override func responds(to selector: Selector!) -> Bool {
+    super.responds(to: selector) || downstream?.responds(to: selector) == true
+  }
+
+  override func forwardingTarget(for selector: Selector!) -> Any? {
+    if downstream?.responds(to: selector) == true { return downstream }
+    return super.forwardingTarget(for: selector)
+  }
 }
 
 // 在后台队列保护App记录和数据库，以原生文件锁执行原子CAS。 / Protect app records and databases on a background queue, using a native file lock for atomic compare-and-swap.

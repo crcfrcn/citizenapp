@@ -2593,7 +2593,7 @@ class IdentityBadgeSnapshotStore {
   }) async {
     final cid = cidNumber.trim();
     if (cid.isEmpty || !_allowedLevels.contains(cidLevel)) {
-      throw ArgumentError('公民号或身份档无效');
+      throw ArgumentError('CID或身份档无效');
     }
     await UserIsar.instance.writeTxn((isar) async {
       final collection = isar.collection<user_store.Identity>();
@@ -3132,7 +3132,7 @@ Future<bool> _showCidRegistration(
           sdk,
         );
         return RegistrationSubmitOutcome.success(
-          '身份CID号 已注册:${formatIdentityCidText(result.binding.cidNumber)}',
+          'CID 已注册:${result.binding.cidNumber}',
         );
       } on Object catch (error) {
         final insufficient =
@@ -3148,7 +3148,7 @@ Future<bool> _showCidRegistration(
     },
   );
   if (registered == true && context.mounted) {
-    _showSnack(context, '身份CID号 已注册');
+    _showSnack(context, 'CID 已注册');
   }
   return registered == true;
 }
@@ -3261,7 +3261,7 @@ String _describeError(Object error) {
       CitizenSdkErrorCode.storage => '本机安全存储失败，请检查设备存储状态',
       CitizenSdkErrorCode.integrity => '链上回执或身份校验未通过，请核实当前账户',
       CitizenSdkErrorCode.notFound => '所选钱包账户或链上登记不存在，请核对账户',
-      CitizenSdkErrorCode.conflict => '注册状态冲突，请核对当前身份CID号状态',
+      CitizenSdkErrorCode.conflict => '注册状态冲突，请核对当前CID状态',
       CitizenSdkErrorCode.notReady ||
       CitizenSdkErrorCode.invalidState => '钱包或链状态尚未就绪，请稍后重试',
       CitizenSdkErrorCode.busy ||
@@ -3284,7 +3284,7 @@ void _showSnack(BuildContext context, String message, {bool isError = false}) {
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(identityCidUiText(message)),
+      content: Text(personalCidUiText(message)),
       backgroundColor: isError ? AppTheme.danger : null,
     ),
   );
@@ -3627,7 +3627,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                 SizedBox(height: accountGroupGap * 2),
                 if (_error != null) ...[
                   Text(
-                    identityCidUiText(_error!),
+                    personalCidUiText(_error!),
                     style: const TextStyle(color: AppTheme.danger),
                   ),
                   if (_needsTopup)
@@ -4273,7 +4273,7 @@ class RegistrationVerification {
   };
 }
 
-/// 原SDK已确认的链结果；区块事实保留在本机，报告只发送绑定中的公民号和账户。 / The chain results confirmed by the original SDK; the block facts are kept on this machine, and the report only sends the citizen number and account in the binding.
+/// 原SDK已确认的链结果；区块事实保留在本机，报告只发送绑定中的CID和账户。 / The chain results confirmed by the original SDK; the block facts are kept on this machine, and the report only sends the citizen number and account in the binding.
 class FinalizedRegistration {
   const FinalizedRegistration({
     required this.binding,
@@ -5462,7 +5462,7 @@ class _MyIdPageState extends State<MyIdPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(identityCidUiText(message)),
+        content: Text(personalCidUiText(message)),
         backgroundColor: isError ? AppTheme.danger : null,
       ),
     );
@@ -5482,7 +5482,7 @@ class _MyIdPageState extends State<MyIdPage> {
     final cid = _showsIdentity ? _state.cidNumber?.trim() : null;
     final subtitle = cid == null || cid.isEmpty
         ? (isVisitor ? language.identityVisitor : null)
-        : formatIdentityCidText(cid);
+        : cid;
     final membership = _membership?.state;
     final badge = cid != null && cid.isNotEmpty
         ? identityBadgeStyle(
@@ -5536,8 +5536,6 @@ class _MyIdPageState extends State<MyIdPage> {
                       child: Text(
                         subtitle ?? ' ',
                         textAlign: TextAlign.start,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: _identityRowSubtitleStyle,
                       ),
                     ),
@@ -6153,7 +6151,7 @@ class _IdentityTag extends StatelessWidget {
 
 // 从已过滤的本机其他账户中选择CID换绑目标。 / Select the CID replacement target from the other local accounts that have been filtered.
 
-/// 弹出“更换身份CID号绑定的账户”底部面板：从本地其他账户中挑选新的签名账户。 / Pop up the bottom panel of "Change the account bound by the identity CID number": choose a new signed account from other local accounts.
+/// 弹出“更换CID绑定的账户”底部面板：从本地其他账户中挑选新的签名账户。 / Pop up the bottom panel of "Change the account bound by the identity CID number": choose a new signed account from other local accounts.
 ///
 /// 返回选定账户的 `accountId`;取消 / 无可选账户返回 `null`。授权与提交由调用方 / Return the `accountId` of the selected account; cancel / return `null` without optional account. Authorization and submission are made by the caller
 /// ([MyIdService.rebindCidTo])承接;目标账户已由调用方过滤掉当前身份账户。 / ([MyIdService.rebindCidTo]) Undertake; The target account has been filtered out of the current identity account by the caller.
@@ -6856,7 +6854,7 @@ class _IdentityRegisterGuideState extends State<IdentityRegisterGuide> {
   }
 }
 
-/// 社交详情与编辑直达入口的统一门禁；未确认身份CID号前不挂载业务子页面。 / Unified access control for social details and editing directly to the entrance; do not mount the business subpage before the identity CID number is confirmed.
+/// 社交详情与编辑直达入口的统一门禁；未确认CID前不挂载业务子页面。 / Unified access control for social details and editing directly to the entrance; do not mount the business subpage before the identity CID number is confirmed.
 /// 外层 WalletGate 已处理无钱包，这里只处理公民服务业务身份。 / The outer layer WalletGate has been processed without a wallet, and it only handles citizen service business status.
 class CitizenServiceGate extends StatefulWidget {
   const CitizenServiceGate({

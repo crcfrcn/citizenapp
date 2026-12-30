@@ -5,7 +5,6 @@ import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizenapp/main.dart' show AppLanguage;
-import 'package:citizen_system/format.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/sdk.dart';
 
@@ -2707,7 +2706,7 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
                           ),
                           confirmDismiss: (_) => _unblock(cid),
                           onDismissed: (_) => setState(() => _users?.remove(cid)),
-                          child: ListTile(title: Text(formatIdentityCidText(cid))),
+                          child: ListTile(title: Text(cid)),
                         );
                       },
                     ),

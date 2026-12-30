@@ -10,6 +10,16 @@ import CitizenSDK
 @testable import Runner
 
 class RunnerTests: XCTestCase {
+  func testChatOpenKeepsOnlyWakeFields() {
+    let id = String(repeating: "a", count: 64)
+    XCTAssertEqual(
+      ChatNotificationOpens.payload(["event": "chat_wake", "notice_id": id, "aps": [:]]),
+      ["event": "chat_wake", "notice_id": id]
+    )
+    XCTAssertNil(ChatNotificationOpens.payload(["event": "chat_wake", "notice_id": "bad"]))
+    XCTAssertNil(ChatNotificationOpens.payload(["event": "square_post", "notice_id": id]))
+  }
+
   func testSigningOutcomeMatchesSharedContract() throws {
     let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "signing_outcome", withExtension: "json"))
     let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])

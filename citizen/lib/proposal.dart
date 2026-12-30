@@ -36,7 +36,6 @@ import 'package:citizen_storage/user.dart'
     as wallet_store
     show Proposal, ProposalList, Summary;
 import 'package:citizen_system/card.dart';
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/shimmer.dart';
@@ -1559,7 +1558,7 @@ class _MultisigProposalDetailPageState
   List<Widget> _buildInstitutionInfoRows() {
     final info = _institutionInfo!;
     return [
-      _buildInfoRow('机构CID', formatIdentityCidText(info.actorCidNumber)),
+      _buildInfoRow('机构CID', info.actorCidNumber),
       for (final row in info.rows) ...[
         Divider(height: AppLayout.scaledValue(20)),
         _buildInfoRow(

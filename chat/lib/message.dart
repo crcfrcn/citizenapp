@@ -12,7 +12,6 @@ import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
 import 'package:citizen_chat/content.dart' as protocol;
 import 'package:citizen_chat/frame.dart';
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart' show formatFen;
 import 'package:citizen_system/theme.dart';
@@ -28,6 +27,7 @@ import 'package:citizen_wallet/history.dart'
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
@@ -1026,6 +1026,11 @@ void chatMessageTrace(
         'mls_encrypt_end',
         'queued',
         'stored',
+        'frame_sent',
+        'frame_received',
+        'displayed',
+        'outbound_status_displayed',
+        'reply',
         'upload_slot_wait',
         'upload_slot_acquired',
       }.contains(stage) ||
@@ -1721,7 +1726,7 @@ typedef ChatAvatarBuilder =
     Widget Function(BuildContext context, String userId);
 
 /// 可复用的私聊与群聊消息视口，覆盖全部消息类别。 / Reusable direct/group message viewport, including all message categories.
-class ChatMessageListView extends StatelessWidget {
+class ChatMessageListView extends StatefulWidget {
   const ChatMessageListView({
     super.key,
     required this.currentUserId,
@@ -1738,9 +1743,6 @@ class ChatMessageListView extends StatelessWidget {
   });
 
   static const double avatarSize = 32;
-  static const double _avatarGap = 8;
-  static const double _tailWidth = 6;
-  static const _bubbleRadius = Radius.circular(6);
 
   final String currentUserId;
   final ChatController chatController;
@@ -1757,36 +1759,78 @@ class ChatMessageListView extends StatelessWidget {
   onVoiceFileAction;
 
   @override
+  State<ChatMessageListView> createState() => _ChatMessageListViewState();
+}
+
+class _ChatMessageListViewState extends State<ChatMessageListView> {
+  static const double _avatarGap = 8;
+  static const double _tailWidth = 6;
+  static const _bubbleRadius = Radius.circular(6);
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _viewingHistory = ValueNotifier(false);
+  bool _scrollingTowardHistory = false;
+  final _displayed = <String>{};
+
+  bool _trackHistory(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is UserScrollNotification) {
+      _scrollingTowardHistory = notification.direction == ScrollDirection.reverse;
+    }
+    if (notification is ScrollUpdateNotification ||
+        notification is ScrollEndNotification) {
+      final metrics = notification.metrics;
+      if (metrics.pixels <= metrics.minScrollExtent + 1) {
+        _viewingHistory.value = false;
+      } else if (_scrollingTowardHistory &&
+          notification is ScrollUpdateNotification) {
+        _viewingHistory.value = true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _viewingHistory.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(
-          child: Chat(
-            currentUserId: currentUserId,
-            chatController: chatController,
-            onMessageSend: (text) => unawaited(onMessageSend(text)),
-            backgroundColor: AppTheme.scaffoldBg,
-            builders: Builders(
-              // iOS 从最近消息端布局首帧，避免历史快照到达后再从顶部滚动。
-              chatAnimatedListBuilder: (context, itemBuilder) =>
-                  ChatAnimatedList(
-                    itemBuilder: itemBuilder,
-                    reversed: Theme.of(context).platform == TargetPlatform.iOS,
-                  ),
-              chatMessageBuilder: _buildMessage,
-              textMessageBuilder: _buildTextMessage,
-              imageMessageBuilder: _buildImageMessage,
-              videoMessageBuilder: _buildVideoMessage,
-              fileMessageBuilder: _buildFileMessage,
-              audioMessageBuilder: _buildAudioMessage,
-              customMessageBuilder: _buildCustomMessage,
-              composerBuilder: composerBuilder,
-              emptyChatListBuilder: (context) => const SizedBox.shrink(),
-            ),
-            resolveUser: resolveUser,
+    return NotificationListener<ScrollNotification>(
+      onNotification: _trackHistory,
+      child: Chat(
+        currentUserId: widget.currentUserId,
+        chatController: widget.chatController,
+        onMessageSend: (text) => unawaited(widget.onMessageSend(text)),
+        backgroundColor: AppTheme.scaffoldBg,
+        builders: Builders(
+          // 两端从最新消息端布局，首批历史迟到时也以该端为锚点。
+          chatAnimatedListBuilder: (context, itemBuilder) => ChatAnimatedList(
+            itemBuilder: itemBuilder,
+            reversed: true,
+            scrollController: _scroll,
           ),
+          scrollToBottomBuilder: (context, animation, onPressed) =>
+              ValueListenableBuilder<bool>(
+                valueListenable: _viewingHistory,
+                builder: (context, visible, _) => visible
+                    ? ScrollToBottom(animation: animation, onPressed: onPressed)
+                    : const SizedBox.shrink(),
+              ),
+          chatMessageBuilder: _buildMessage,
+          textMessageBuilder: _buildTextMessage,
+          imageMessageBuilder: _buildImageMessage,
+          videoMessageBuilder: _buildVideoMessage,
+          fileMessageBuilder: _buildFileMessage,
+          audioMessageBuilder: _buildAudioMessage,
+          customMessageBuilder: _buildCustomMessage,
+          composerBuilder: widget.composerBuilder,
+          emptyChatListBuilder: (context) => const SizedBox.shrink(),
         ),
-      ],
+        resolveUser: widget.resolveUser,
+      ),
     );
   }
 
@@ -1801,7 +1845,7 @@ class ChatMessageListView extends StatelessWidget {
     required bool isSentByMe,
     MessageGroupStatus? groupStatus,
   }) {
-    final avatar = avatarBuilder?.call(context, message.authorId);
+    final avatar = widget.avatarBuilder?.call(context, message.authorId);
     final hasTail = avatar != null && message is TextMessage;
     final gap = AppLayout.scaled(
       context,
@@ -1815,14 +1859,14 @@ class ChatMessageListView extends StatelessWidget {
                 maxWidth: math.max(
                   0.0,
                   constraints.maxWidth -
-                      AppLayout.scaled(context, avatarSize + _avatarGap),
+                      AppLayout.scaled(context, ChatMessageListView.avatarSize + _avatarGap),
                 ),
               ),
               child: child,
             ),
           )
         : child;
-    return ChatMessage(
+    final row = ChatMessage(
       key: ValueKey('chat-message-row-${message.id}'),
       message: message,
       index: index,
@@ -1848,6 +1892,35 @@ class ChatMessageListView extends StatelessWidget {
         child: content,
       ),
     );
+    if (!AppLog.diagnosticsEnabled || _displayed.contains(message.id)) {
+      return row;
+    }
+    final stage = isSentByMe
+        ? switch (message.status) {
+            MessageStatus.sent || MessageStatus.delivered => 'outbound_status_displayed',
+            _ => null,
+          }
+        : message.metadata?['direction'] == 'incoming' ? 'displayed' : null;
+    final createdAt = message.createdAt;
+    if (stage == null || createdAt == null ||
+        DateTime.now().difference(createdAt) > const Duration(minutes: 15)) {
+      return row;
+    }
+    final route = ModalRoute.of(context);
+    return CustomPaint(
+      foregroundPainter: _ChatDisplayPainter(() {
+        final binding = WidgetsBinding.instance;
+        if (route?.isCurrent == false ||
+            binding.lifecycleState != AppLifecycleState.resumed ||
+            !_displayed.add(message.id)) {
+          return;
+        }
+        binding.addPostFrameCallback((_) {
+          chatMessageTrace(message.id, stage, 'ok');
+        });
+      }),
+      child: row,
+    );
   }
 
   Widget _buildTextMessage(
@@ -1857,14 +1930,14 @@ class ChatMessageListView extends StatelessWidget {
     required bool isSentByMe,
     MessageGroupStatus? groupStatus,
   }) {
-    final showSender = isGroup && !isSentByMe && (groupStatus?.isFirst ?? true);
+    final showSender = widget.isGroup && !isSentByMe && (groupStatus?.isFirst ?? true);
     final theme = context.watch<ChatTheme>();
-    final tailWidth = avatarBuilder == null
+    final tailWidth = widget.avatarBuilder == null
         ? 0.0
         : AppLayout.scaled(context, _tailWidth);
-    final avatarHeight = avatarBuilder == null
+    final avatarHeight = widget.avatarBuilder == null
         ? 0.0
-        : AppLayout.scaled(context, avatarSize);
+        : AppLayout.scaled(context, ChatMessageListView.avatarSize);
     final tailOnLeft =
         isSentByMe == (Directionality.of(context) == TextDirection.rtl);
     final text = SimpleTextMessage(
@@ -1980,14 +2053,14 @@ class ChatMessageListView extends StatelessWidget {
             : () async {
                 final navigator = Navigator.of(context);
                 final route = ModalRoute.of(context);
-                final downloaded = await onDownloadAttachment(control);
+                final downloaded = await widget.onDownloadAttachment(control);
                 if (downloaded == null ||
                     downloaded.attachmentId !=
                         message.metadata?['attachment_id'] ||
                     downloaded.filePath.isEmpty ||
                     !navigator.mounted ||
                     route?.isCurrent != true ||
-                    !chatController.messages.any(
+                    !widget.chatController.messages.any(
                       (current) =>
                           current is VideoMessage &&
                           current.id == message.id &&
@@ -2138,12 +2211,12 @@ class ChatMessageListView extends StatelessWidget {
         isSentByMe: isSentByMe,
         onResolvePath: () async => control.isEmpty
             ? null
-            : (await onDownloadAttachment(control))?.filePath,
+            : (await widget.onDownloadAttachment(control))?.filePath,
         onFileAction:
             control.isNotEmpty &&
-                onVoiceFileAction != null &&
+                widget.onVoiceFileAction != null &&
                 (isSentByMe == message.source.isNotEmpty)
-            ? () => onVoiceFileAction!(message.id, control, isSentByMe)
+            ? () => widget.onVoiceFileAction!(message.id, control, isSentByMe)
             : null,
       ),
       senderId: message.authorId,
@@ -2197,7 +2270,7 @@ class ChatMessageListView extends StatelessWidget {
     MessageGroupStatus? groupStatus,
   }) {
     final showSender =
-        isGroup &&
+        widget.isGroup &&
         !isSentByMe &&
         senderId != null &&
         (groupStatus?.isFirst ?? true);
@@ -2221,9 +2294,9 @@ class ChatMessageListView extends StatelessWidget {
   }
 
   Widget _sender(BuildContext context, String userId) {
-    return groupSenderBuilder?.call(context, userId) ??
+    return widget.groupSenderBuilder?.call(context, userId) ??
         Text(
-          formatIdentityCidText(userId),
+          userId,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 11),
             color: AppTheme.textSecondary,
@@ -2301,8 +2374,8 @@ class ChatMessageListView extends StatelessWidget {
     if (control.isEmpty) {
       return;
     }
-    await onDownloadAttachment(control);
-    await onMessagesChanged();
+    await widget.onDownloadAttachment(control);
+    await widget.onMessagesChanged();
   }
 
   Future<void> _openFile(
@@ -2311,7 +2384,7 @@ class ChatMessageListView extends StatelessWidget {
     String? attachmentId,
   ) async {
     try {
-      final file = await onDownloadAttachment(control);
+      final file = await widget.onDownloadAttachment(control);
       if (!context.mounted) return;
       if (file == null) {
         throw const ChatConnectionException('attachment_open_unavailable');
@@ -2369,6 +2442,19 @@ class ChatMessageListView extends StatelessWidget {
 }
 
 // 气泡本体与朝向头像圆心的尾尖共用一条填色轮廓。
+class _ChatDisplayPainter extends CustomPainter {
+  const _ChatDisplayPainter(this.onPaint);
+
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(covariant _ChatDisplayPainter oldDelegate) =>
+      oldDelegate.onPaint != onPaint;
+}
+
 class _ChatBubblePainter extends CustomPainter {
   const _ChatBubblePainter({
     required this.color,

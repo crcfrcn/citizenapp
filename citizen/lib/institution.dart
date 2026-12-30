@@ -41,7 +41,6 @@ import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeDetailPage;
 import 'package:citizen_storage/user.dart'
     as app_store
     show Admin, Entity, UserIsar;
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/sign.dart';
 import 'package:citizen_system/theme.dart';
@@ -2596,7 +2595,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
             _infoTile(
               icon: Icons.badge_outlined,
               label: '身份CID号',
-              value: formatIdentityCidText(inst.cidNumber),
+              value: inst.cidNumber,
             ),
             Divider(height: AppLayout.scaledValue(18)),
             _infoTile(
@@ -3690,7 +3689,7 @@ class InstitutionAssignmentCard extends StatelessWidget {
                   : '${formatFen(balanceFen!)} 元',
             ),
             const SizedBox(height: 10),
-            field('身份CID号：', formatIdentityCidText(current?.personCid ?? '暂无')),
+            field('CID：', current?.personCid ?? '暂无'),
             const SizedBox(height: 10),
             field(
               '绑定账户：',

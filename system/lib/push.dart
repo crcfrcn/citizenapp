@@ -88,6 +88,13 @@ final class AppPushService {
   Stream<Map<String, dynamic>> get openedMessages =>
       FirebaseMessaging.onMessageOpenedApp.map((message) => message.data);
 
+  /// 原生点击只携带聊天唤醒数据；通知权限和令牌初始化独立完成。
+  late final Stream<Map<String, dynamic>> chatOpens =
+      const EventChannel('citizenapp/chat_open')
+          .receiveBroadcastStream()
+          .where((event) => event is Map)
+          .map((event) => (event as Map).cast<String, dynamic>());
+
   Stream<AppPushToken> get tokenChanges => FirebaseMessaging
       .instance
       .onTokenRefresh

@@ -243,7 +243,7 @@ final class RunnerUITests: XCTestCase {
     #endif
   }
 
-  /// 身份展示验收只比较本机内存中的公民号文本，日志仅记录固定步骤和布尔结果。 / The identity display acceptance only compares the citizen number text in the local memory, and the log only records fixed steps and Boolean results.
+  /// 身份展示验收只比较本机内存中的CID文本，日志仅记录固定步骤和布尔结果。 / The identity display acceptance only compares the citizen number text in the local memory, and the log only records fixed steps and Boolean results.
   func testIdentityLocalDisplayAndRefresh() throws {
     let app = XCUIApplication(bundleIdentifier: targetBundleIdentifier)
     func exact(_ label: String) -> XCUIElement {
@@ -263,15 +263,15 @@ final class RunnerUITests: XCTestCase {
       XCTAssertTrue(exact("身份").waitForExistence(timeout: 10))
       XCTAssertFalse(exact("恢复服务").exists)
       XCTAssertFalse(exact("初始化本机聊天设备").exists)
-      XCTAssertFalse(app.webViews.firstMatch.exists, "已有公民号的身份查看不能打开真人验证")
+      XCTAssertFalse(app.webViews.firstMatch.exists, "已有CID的身份查看不能打开真人验证")
     }
     func cidLabel() -> String? {
-      // 必须取实际号码所在行，不能把空卡片的“公民号”标题误当成持久化数据。 / The line where the actual number is located must be taken, and the title of the "citizen number" of the empty card should not be mistaken for persistent data.
+      // 必须取实际号码所在行，不能把空卡片的“CID”标题误当成持久化数据。 / The line where the actual number is located must be taken, and the title of the "citizen number" of the empty card should not be mistaken for persistent data.
       let fields = app.descendants(matching: .any).matching(
-        NSPredicate(format: "label CONTAINS %@", "公民号")).allElementsBoundByIndex
+        NSPredicate(format: "label CONTAINS %@", "CID")).allElementsBoundByIndex
       for field in fields {
         let lines = field.label.components(separatedBy: .newlines)
-        for index in lines.indices where lines[index] == "公民号" && index + 1 < lines.count {
+        for index in lines.indices where lines[index] == "CID" && index + 1 < lines.count {
           let value = lines[index + 1]
           if value.rangeOfCharacter(from: .decimalDigits) != nil { return value }
         }
@@ -288,10 +288,10 @@ final class RunnerUITests: XCTestCase {
       let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
       start.press(forDuration: 0.1, thenDragTo: end)
       let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in cidLabel() != nil }, object: nil)
-      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed, "显式刷新后应显示实际公民号")
+      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed, "显式刷新后应显示实际CID")
     }
     let before = cidLabel()
-    XCTAssertNotNil(before, "必须读取实际公民号后再比较持久化")
+    XCTAssertNotNil(before, "必须读取实际CID后再比较持久化")
     NSLog("IDENTITY_UI stage=local cid_visible=%d", before == nil ? 0 : 1)
     let back = app.buttons.matching(NSPredicate(format: "label IN %@", ["返回", "Back"])).firstMatch
     XCTAssertTrue(back.exists)
@@ -312,7 +312,7 @@ final class RunnerUITests: XCTestCase {
     let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
     let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
     start.press(forDuration: 0.1, thenDragTo: end)
-    XCTAssertTrue(cidLabel() != nil, "刷新期间仍应保留公民号")
+    XCTAssertTrue(cidLabel() != nil, "刷新期间仍应保留CID")
     NSLog("IDENTITY_UI stage=refresh retained=1")
   }
 
@@ -416,7 +416,7 @@ final class RunnerUITests: XCTestCase {
       let opened = category("公文").waitForExistence(timeout: 5)
       NSLog("OWN_PROFILE_UI stage=open category=%d my_header=%d local_identity_missing=%d read_failed=%d", opened ? 1 : 0,
         code.exists ? 1 : 0,
-        app.staticTexts["本地尚未保存公民号，请主动刷新身份"].exists ? 1 : 0,
+        app.staticTexts["本地尚未保存CID，请主动刷新身份"].exists ? 1 : 0,
         app.staticTexts["本地用户资料读取失败，请重试"].exists ? 1 : 0)
       XCTAssertTrue(opened, "背景未打开本人主页或分类语义节点未出现")
       XCTAssertFalse(app.staticTexts["暂时无法验证身份，请稍后重试"].exists)
@@ -907,7 +907,7 @@ final class RunnerUITests: XCTestCase {
 
   }
 
-  /// 双真机验收的身份读取只取页面公开公民号，不访问钱包、数据库或密钥。 / The identity reading of the double real machine acceptance only takes the page public citizen number, and does not access the wallet, database or key.
+  /// 双真机验收的身份读取只取页面公开CID，不访问钱包、数据库或密钥。 / The identity reading of the double real machine acceptance only takes the page public citizen number, and does not access the wallet, database or key.
   func testChatE2EReadIdentity() throws {
     let app = try chatE2ELaunch()
     let myTab = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "我的")).firstMatch
@@ -920,11 +920,11 @@ final class RunnerUITests: XCTestCase {
     let candidates = Set(app.descendants(matching: .any).allElementsBoundByIndex.compactMap { element in
       element.label.range(of: cidPattern, options: .regularExpression).map { String(element.label[$0]) }
     })
-    XCTAssertEqual(candidates.count, 1, "无法唯一读取本机公民号")
+    XCTAssertEqual(candidates.count, 1, "无法唯一读取本机CID")
     if let cid = candidates.first { NSLog("CHAT_E2E_IPHONE_CID=%@", cid) }
   }
 
-  /// 只向预先匹配公民号的联系人发送本轮唯一文字和 emoji。 / Only send the unique text and emoji of this round to the contacts who pre-match the citizen number.
+  /// 只向预先匹配CID的联系人发送本轮唯一文字和 emoji。 / Only send the unique text and emoji of this round to the contacts who pre-match the citizen number.
   func testChatE2ESend() throws {
     let app = try chatE2ELaunch()
     let peer = try chatE2EParameter("CHAT_E2E_PEER_CID", pattern: "^CN[0-9]{3}-CTZN[0-9]-[0-9]{9}-[0-9]{4}$")
@@ -986,9 +986,9 @@ final class RunnerUITests: XCTestCase {
     XCTAssertTrue(direct.waitForExistence(timeout: 10), "没有发私信入口")
     direct.tap()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "选择联系人")).firstMatch.waitForExistence(timeout: 20), "没有进入联系人单选页")
-    let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "公民号：" + cid)).firstMatch
+    let target = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "CID：" + cid)).firstMatch
     XCTAssertTrue(target.waitForExistence(timeout: 20), "预期对端不在本机通讯录，拒绝向其它联系人发送")
-    XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "公民号：" + cid)).count, 1, "目标联系人不唯一")
+    XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "CID：" + cid)).count, 1, "目标联系人不唯一")
     target.tap()
     XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label == %@ OR identifier == %@", "输入消息", "chat-text-input")).firstMatch.waitForExistence(timeout: 20), "没有进入私聊输入页")
   }

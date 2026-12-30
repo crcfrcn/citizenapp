@@ -361,14 +361,20 @@ void main() {
     expect(fcm.registrationCacheValue, isNot(sandbox.registrationCacheValue));
   });
 
-  test('后台连续唤醒只持久化一个待补拉标志', () async {
+  test('同一唤醒保留原ID，完成时只移除本轮邮箱覆盖的唤醒', () async {
     SharedPreferences.setMockInitialValues({});
-    await ChatPushService.storeWake();
-    await ChatPushService.storeWake();
+    final first = 'a' * 64;
+    final later = 'b' * 64;
+    await ChatPushService.storeWake(first);
+    await ChatPushService.storeWake(first);
 
     final service = ChatPushService();
-    expect(await service.takePendingWake(), isTrue);
-    expect(await service.takePendingWake(), isFalse);
+    final snapshot = await service.pendingWakes();
+    expect(snapshot, {first});
+    expect(await service.pendingWakes(), snapshot);
+    await ChatPushService.storeWake(later);
+    await service.finishWakes(snapshot);
+    expect(await service.pendingWakes(), {later});
     await service.dispose();
   });
 }

@@ -4569,6 +4569,41 @@ void suite109() {
       addTearDown(tester.view.resetDevicePixelRatio);
     }
 
+    for (final (code, label) in [
+      ('profile_membergate_required', '查看他人主页需要有效会员'),
+      ('profile_private', '用户尚未开放主页访问，请稍后重试。'),
+      ('profile_followers_required', '用户尚未开放主页访问，请稍后重试。'),
+      ('profile_mutual_required', '用户尚未开放主页访问，请稍后重试。'),
+    ]) {
+      testWidgets('${platform.name} 主页 403 $code 在首访和下拉保留准确原因', (tester) async {
+        final profile = sampleProfile();
+        final api = FakeProfileApi(profile)
+          ..accessError = SquareApiException('fixture', statusCode: 403, errorCode: code);
+        await tester.pumpWidget(TestLanguageApp(
+          theme: AppTheme.lightTheme.copyWith(platform: platform),
+          home: UserProfilePage(
+            profileContent: SquareProfileContent.new,
+            cidNumber: profile.cidNumber!,
+            isSelf: false,
+            api: api,
+            cache: FakeProfileCache(),
+            sessionProvider: FakeSessionProvider(fakeSession()),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await _queryProfile(tester);
+        expect(find.text(label), findsOneWidget);
+        expect(find.byType(ProfileHeaderCard), findsOneWidget);
+        expect(find.byType(ProfileCategoryTabs), findsOneWidget);
+        final indicator = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+        await indicator.onRefresh();
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+        expect(find.text('内容加载失败，请下拉刷新'), findsNothing);
+        expect(api.accessCalls, 2);
+      });
+    }
+
     testWidgets('${platform.name}非空联系人遇远端版本0正常打开且关系取本次响应', (tester) async {
       prepareView(tester);
       final local = sampleProfile(
@@ -4712,7 +4747,7 @@ void suite109() {
       expect(api.calls, 2);
       expect(find.text('此前已展示资料'), findsWidgets);
       expect(find.byKey(const ValueKey('profile-error-refresh')), findsNothing);
-      expect(find.text('非会员禁止访问用户主页'), findsWidgets);
+      expect(find.text('查看他人主页需要有效会员'), findsWidgets);
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -4955,7 +4990,7 @@ void suite109() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('会员镜像确认后只刷新同一公民号的已挂载主页', (tester) async {
+  testWidgets('会员镜像确认后只刷新同一CID的已挂载主页', (tester) async {
     final api = FakeProfileApi(sampleProfile());
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
@@ -5164,7 +5199,7 @@ void suite105() {
     CitizenProfileApi.resetEntryRefreshMemory();
   });
   _sdkHarness = TestCitizenSdkHarness();
-  testWidgets('公开昵称、公民号、三项关系和四类内容计数按身份语义展示', (tester) async {
+  testWidgets('公开昵称、CID、三项关系和四类内容计数按身份语义展示', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(411, 914);
     addTearDown(tester.view.resetPhysicalSize);
@@ -5185,7 +5220,7 @@ void suite105() {
       _profileCidNumber,
     ).fallbackName;
     expect(find.text(fallback), findsWidgets);
-    expect(find.text('身份CID号：$_profileCidNumber'), findsOneWidget);
+    expect(find.text('CID：$_profileCidNumber'), findsOneWidget);
     expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text(kOwner), findsNothing);
     expect(find.textContaining('8 互关'), findsOneWidget);
@@ -5267,7 +5302,7 @@ void suite105() {
     await _queryProfile(tester);
 
     expect(find.textContaining('CC58：'), findsNothing);
-    expect(find.text('身份CID号：$_profileCidNumber'), findsOneWidget);
+    expect(find.text('CID：$_profileCidNumber'), findsOneWidget);
     expect(find.byTooltip('复制 CC58 地址'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -6057,7 +6092,7 @@ void suite105() {
                 citizenId: _profileCidNumber,
               ),
               subscriptionService: _HeaderEmptyMembership(),
-              // 本机已确认公民号相同，隐藏私信等本人操作。 / This machine has confirmed that the citizen number is the same, and I can hide the private message and other personal operations.
+              // 本机已确认CID相同，隐藏私信等本人操作。 / This machine has confirmed that the citizen number is the same, and I can hide the private message and other personal operations.
               onOpenDirectChat:
                   (context, {required peerUserId, required title}) {
                     peer = peerUserId;
@@ -7003,7 +7038,7 @@ void suite110() {
       expect(row.children, hasLength(2));
     }
     for (final value in [
-      '身份CID号',
+      'CID',
       '链ID',
       '创世哈希',
       cidNumber,
@@ -7052,7 +7087,7 @@ void suite110() {
       size: const Size(320, 480),
       textScaler: TextScaler.linear(1.5),
     );
-    for (final label in ['身份CID号', '链ID', '创世哈希']) {
+    for (final label in ['CID', '链ID', '创世哈希']) {
       final button = find.byTooltip('复制$label');
       await tester.ensureVisible(button);
       await tester.tap(button);
@@ -7215,11 +7250,11 @@ void suite108() {
   });
 }
 
-// 验证资料卡缩写显示CID，同时保留完整身份值和头像种子。 / Verify that the abbreviation of the data card shows CID, while retaining the complete identity value and avatar seed.
+// 验证资料卡显示完整 CID，同时保留完整身份值和头像种子。
 
 void suite100() {
   testWidgets(
-    'profile renders a short identity CID without changing the identity or avatar seed',
+    'profile renders the full CID without changing the identity or avatar seed',
     (tester) async {
       const full = 'CN001-CTZN4-123456789-2026';
       final image = MemoryImage(
@@ -7243,8 +7278,8 @@ void suite100() {
         ),
       );
       await tester.pump();
-      expect(find.text('身份CID号：CN001-CTZN4-123456789'), findsOneWidget);
-      expect(find.textContaining(full), findsNothing);
+      expect(find.text('CID：$full'), findsOneWidget);
+      expect(find.text('CID：CN001-CTZN4-123456789'), findsNothing);
       expect(
         tester
             .widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard))

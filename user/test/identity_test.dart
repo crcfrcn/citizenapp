@@ -242,7 +242,7 @@ void suite84() {
   Finder identityTag(IdentityBadgeKind kind, {bool realName = false}) =>
       find.byKey(ValueKey('identity-tag-${kind.name}${realName ? '-real-name' : ''}'));
   Finder visibleCid(String cid) =>
-      inOverview(find.text(formatIdentityCidText(cid)));
+      inOverview(find.text(cid));
   Finder boundAddress(String address) => find.byWidgetPredicate(
     (widget) => widget is Text && widget.semanticsLabel == address,
   );
@@ -447,14 +447,14 @@ void suite84() {
     service.publish(const MyIdState(tier: MyIdTier.visitor));
     await tester.pump();
     expect(
-      find.text(formatIdentityCidText(initial.cidNumber!), skipOffstage: false),
+      find.text(initial.cidNumber!, skipOffstage: false),
       findsOneWidget,
       reason: '提交期间迟到广播不能清空原CID',
     );
     service.state = initial;
     service.finished.complete();
     await tester.pumpAndSettle();
-    expect(find.text(formatIdentityCidText(initial.cidNumber!), skipOffstage: false), findsOneWidget);
+    expect(find.text(initial.cidNumber!, skipOffstage: false), findsOneWidget);
     expect(find.text('更换'), findsNothing);
     expect(bindingArrow(0), findsOneWidget);
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
@@ -921,8 +921,8 @@ void suite84() {
     expect(find.text('投票'), findsOneWidget);
     expect(find.text('竞选'), findsOneWidget);
     const descriptions = [
-      '注册身份CID号为居民类型的用户，通过绑定钱包账户管理身份，可以永久保持匿名，也可以前往身份注册局线下办理实名认证。无论是否实名，居民均无法升级为投票或竞选公民身份。',
-      '注册身份CID号为公民类型的用户，通过绑定钱包账户管理身份，可以保持匿名，也可以前往身份注册局线下办理实名认证。符合条件的实名公民可申请升级为投票或竞选公民身份。',
+      '注册CID为居民类型的用户，通过绑定钱包账户管理身份，可以永久保持匿名，也可以前往身份注册局线下办理实名认证。无论是否实名，居民均无法升级为投票或竞选公民身份。',
+      '注册CID为公民类型的用户，通过绑定钱包账户管理身份，可以保持匿名，也可以前往身份注册局线下办理实名认证。符合条件的实名公民可申请升级为投票或竞选公民身份。',
       '投票公民身份必须登记居住选区，必须上链居住选区、身份状态、身份有效期，符合身份、选区和提案投票资格条件的，可参与投票。',
       '竞选公民身份在投票公民身份的基础上增加登记并上链公民姓名、性别、出生日期和出生地，符合相应资格的，可参与投票或竞选公职人员。',
     ];
@@ -1507,7 +1507,7 @@ void suite84() {
     expect(subtitle.style?.color, AppTheme.textTertiary);
   });
 
-  testWidgets('打开只读本地，主动刷新失败保留已显示公民号', (tester) async {
+  testWidgets('打开只读本地，主动刷新失败保留已显示CID', (tester) async {
     final service = _FakeMyIdService(_votingState);
     await tester.pumpWidget(
       TestLanguageApp(home: MyIdPage(myIdService: service)),
@@ -1621,7 +1621,7 @@ void suite84() {
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
-    final cid = find.text(formatIdentityCidText(_IdentityPageSession.cid));
+    final cid = find.text(_IdentityPageSession.cid);
     expect(cid, findsNothing);
     expect(sessions.reads, isEmpty);
 
@@ -2020,10 +2020,10 @@ void suite86() {
         home: Scaffold(body: RebindAccountSheet(targets: [])),
       ),
     );
-    expect(find.text('更换身份CID号绑定的账户'), findsOneWidget);
+    expect(find.text('更换CID绑定的账户'), findsOneWidget);
     expect(
       find.text(
-        '更换身份CID号绑定的签名账户为以下选中的账户，更换绑定需当前钱包账户与目标钱包账户'
+        '更换CID绑定的签名账户为以下选中的账户，更换绑定需当前钱包账户与目标钱包账户'
         '各签名一次（共两次生物识别授权）。',
       ),
       findsOneWidget,
@@ -2599,7 +2599,7 @@ void suite87() {
     expect(results, [false, false]);
   });
 
-  testWidgets('已有公民号点击注册也不打开面板或再次占号', (tester) async {
+  testWidgets('已有CID点击注册也不打开面板或再次占号', (tester) async {
     final results = <bool>[], service = _FlowService();
     await tester.pumpWidget(
       _harness(results, service, _RegisteredCache(), directRegistration: true),
@@ -2683,7 +2683,7 @@ void suite87() {
     expect(service.registerCalls, 1);
     // Widget 流程不抢在 finalized 闭环前失效缓存或广播；MyIdService 在完整闭环成立后 / The Widget process does not fail the cache or broadcast before the finalized closed loop; MyIdService is established after the complete closed loop is established.
     // 统一执行，相关“一次失效 + 一次 revision”由 myid_service_test 单独钉死。 / Unified execution, the relevant "one failure + one revision" is nailed separately by myid_service_test.
-    expect(find.textContaining('身份CID号 已注册'), findsOneWidget);
+    expect(find.textContaining('CID 已注册'), findsOneWidget);
   });
 
   for (final failure in <(CitizenSdkErrorCode, String)>[
@@ -3197,18 +3197,18 @@ void suite88() {
     var submits = 0;
     await openSheet(tester, (_) => submits++, selectBackups: false);
     expect(
-      find.text('身份CID号是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。'),
+      find.text('CID是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。'),
       findsOneWidget,
     );
     expect(find.text('身份类型'), findsOneWidget);
     expect(find.text('主体类型'), findsNothing);
-    expect(find.textContaining('占用一个匿名身份CID号'), findsNothing);
+    expect(find.textContaining('占用一个匿名CID'), findsNothing);
     expect(find.textContaining('自助注册只产生匿名身份'), findsNothing);
     final cancel = find.widgetWithText(TextButton, '取消');
     expect(cancel, findsOneWidget);
     final titleRect = tester.getRect(find.text('注册身份'));
     final descriptionRect = tester.getRect(
-      find.text('身份CID号是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。'),
+      find.text('CID是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。'),
     );
     final typeRect = tester.getRect(find.text('身份类型'));
     final upperGap = descriptionRect.top - titleRect.bottom;
@@ -3522,7 +3522,7 @@ void suite90() {
     await expectLater(run(), throwsStateError);
     expect(wallets, 0);
   });
-  test('已有公民号保存最终结果，账户变化停止后续动作', () async {
+  test('已有CID保存最终结果，账户变化停止后续动作', () async {
     exists = true;
     await run();
     expect(pages, 0);
@@ -4536,7 +4536,7 @@ void suite94() {
       expect(entries['身份状态'], '正常');
       expect(entries['居住地'], '11 / 01 / 001');
       // 中文标签必须全量存在,禁止英文 key 直出。 / Chinese labels must exist in full quantity, and English keys are prohibited from coming out directly.
-      expect(entries['身份CID号'], decoded.cidNumber);
+      expect(entries['CID'], decoded.cidNumber);
       expect(entries['账户'], decoded.accountId);
       expect(entries['签名账户'], decoded.accountId);
     });
@@ -6009,7 +6009,7 @@ void suite85() {
     expect(saved.passportValidUntil, '2031-01-01');
   });
 
-  test('本地公民号与完整快照重进复用且不调用验真', () async {
+  test('本地CID与完整快照重进复用且不调用验真', () async {
     final store = IdentityBadgeSnapshotStore();
     final reader = _FakeIdentityResolver(null);
     final snapshot = CitizenIdentityChainSnapshot(
@@ -6498,7 +6498,7 @@ void suite85() {
     expect(fakeWallet.mlsDeviceRegistrationCalls, 1);
     expect(metadataRuntime.observed!.userId, 'GD-CTZN1-8F3A2B');
     expect(metadataRuntime.observed!.accountId, newAccount.accountId);
-    expect(fakeRpc.occupiedCid, isNull, reason: '已有公民号换绑收敛不得再次占号');
+    expect(fakeRpc.occupiedCid, isNull, reason: '已有CID换绑收敛不得再次占号');
     expect(
       (await fakeWallet.getWalletState().result).defaultAccount?.accountId,
       newAccount.accountId,

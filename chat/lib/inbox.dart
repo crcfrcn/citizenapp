@@ -1004,6 +1004,7 @@ class _ChatTabState extends State<ChatTab> {
                 accountId: _accountId,
                 peerUserId: preview.peerUserId,
                 title: preview.title,
+                contactRemark: _peerContactRemarks[preview.peerUserId],
                 onDeleteConversation: () =>
                     _deleteConversationInBackground(preview.conversationId),
               ),
@@ -2021,7 +2022,7 @@ class ChatSearchItem {
   final Key key;
   final Widget leading;
   final String title;
-  final String? subtitle;
+  final Widget? subtitle;
   final VoidCallback onTap;
 }
 
@@ -2130,13 +2131,7 @@ class ChatSearchView extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              subtitle: item.subtitle == null
-                                  ? null
-                                  : Text(
-                                      item.subtitle!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                              subtitle: item.subtitle,
                               onTap: item.onTap,
                             ),
                         ],
@@ -2533,7 +2528,11 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                   color: AppTheme.textSecondary,
                 ),
                 title: item.title,
-                subtitle: item.lastMessage,
+                subtitle: Text(
+                  item.lastMessage,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 onTap: () => unawaited(_openConversation(item)),
               ),
           ],
@@ -2553,7 +2552,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                         item.cidNumber,
                       ).fallbackName
                     : item.contactRemark,
-                subtitle: formatIdentityCidText(item.cidNumber),
+                subtitle: Text(item.cidNumber),
                 onTap: () => unawaited(_openContact(item)),
               ),
           ],

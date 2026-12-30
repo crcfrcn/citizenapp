@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
@@ -400,10 +399,10 @@ class _QrScanPageState extends State<QrScanPage> {
             // 扫码只识别 CID，通讯录展示本机已有资料。 / Scan the code to identify only CID, and the address book shows the existing information on the machine.
             created
                 ? Language.of(context).addedToContacts(
-                    (formatIdentityCidText(body.cidNumber!)).toString(),
+                    body.cidNumber!,
                   )
                 : Language.of(context).alreadyInContacts(
-                    (formatIdentityCidText(body.cidNumber!)).toString(),
+                    body.cidNumber!,
                   ),
           ),
         ),

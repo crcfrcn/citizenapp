@@ -279,19 +279,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('审阅保留身份CID号的全部角色前缀', (tester) async {
-    final fields = GeneratedQrActionRegistry.fieldLabelZhByKey.entries
-        .where((entry) => entry.key.split('_').contains('cid'));
-    final labels = fields.map((entry) => entry.value);
+  testWidgets('审阅按主体显示完整 CID，并保留机构标签和角色前缀', (tester) async {
     const cid = 'CN220-CTZN2-100000001-2026';
-    expect(labels, containsAll(['身份CID号', '付款方身份CID号', '操作机构身份CID号']));
+    const institution = 'CN220-CREGM-123456789-2026';
+    const fields = {
+      'cid_number': cid,
+      'payer_cid': cid,
+      'actor_cid_number': institution,
+      'recipient_cid_number': institution,
+    };
     await tester.pumpWidget(TestLanguageApp(
       home: Scaffold(body: SingleChildScrollView(child: QrReviewFields(
-        entries: [for (final field in fields) (key: field.key, label: field.value, value: cid)],
+        entries: [for (final field in fields.entries)
+          (key: field.key, label: GeneratedQrActionRegistry.fieldLabelForKey(field.key)!, value: field.value)],
       ))),
     ));
-    expect(find.text(cid), findsNWidgets(fields.length));
-    for (final label in labels) {
+    expect(find.text(cid), findsNWidgets(2));
+    expect(find.text(institution), findsNWidgets(2));
+    for (final label in ['CID', '付款方CID', '操作机构身份CID号', '收款方身份CID号']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(tester.takeException(), isNull);

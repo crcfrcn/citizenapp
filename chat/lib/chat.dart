@@ -27,7 +27,6 @@ import 'package:citizen_system/session.dart'
     show SquareApiException, SquareApiStage;
 import 'package:citizen_wallet/transfer.dart';
 import 'package:citizen_system/scan.dart';
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/user.dart' show SquareApiClient;

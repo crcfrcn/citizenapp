@@ -1147,6 +1147,7 @@ void _runConversationSearch() {
       find.byKey(const ValueKey('search-contact-$_peerUserId')),
       findsOneWidget,
     );
+    expect(find.text(_peerUserId), findsOneWidget);
     expect(find.byKey(const ValueKey('search-message-env-1')), findsOneWidget);
     expect(find.text('张三说的那份材料'), findsOneWidget);
   });

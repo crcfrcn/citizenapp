@@ -713,7 +713,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
             if (preview.recipientCid != null)
               Text(
                 Language.of(dialogContext).recipientCidValue(
-                  formatIdentityCidText(preview.recipientCid!),
+                  preview.recipientCid!,
                 ),
               ),
             if (requestedCid == null && requestedAddress.startsWith('0x'))
@@ -1124,7 +1124,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 _recipientCid == null
                     ? Language.of(context).recipientAddress
                     : Language.of(context).recipientCidValue(
-                        formatIdentityCidText(_recipientCid!),
+                        _recipientCid!,
                       ),
               ),
               TextField(

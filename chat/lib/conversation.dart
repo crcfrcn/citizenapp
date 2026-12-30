@@ -24,6 +24,7 @@ class ChatConversationPage extends StatefulWidget {
     required this.accountId,
     required this.peerUserId,
     required this.title,
+    this.contactRemark,
     this.initialProfile,
     this.initialProfileMedia,
     this.profileApi,
@@ -42,6 +43,7 @@ class ChatConversationPage extends StatefulWidget {
   final String accountId;
   final String peerUserId;
   final String title;
+  final String? contactRemark;
   final bool isGroup;
   final CitizenProfile? initialProfile;
   final CitizenProfileMediaSnapshot? initialProfileMedia;
@@ -965,6 +967,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         title: _CitizenChatHeader(
           peerUserId: widget.peerUserId,
           title: widget.title,
+          contactRemark: widget.contactRemark,
           isGroup: widget.isGroup,
           initialProfile: widget.initialProfile,
           initialProfileMedia: widget.initialProfileMedia,
@@ -1058,6 +1061,7 @@ class _CitizenChatHeader extends StatefulWidget {
     required this.peerUserId,
     required this.title,
     required this.isGroup,
+    this.contactRemark,
     this.initialProfile,
     this.initialProfileMedia,
     this.profileApi,
@@ -1069,6 +1073,7 @@ class _CitizenChatHeader extends StatefulWidget {
   final String peerUserId;
   final String title;
   final bool isGroup;
+  final String? contactRemark;
   final CitizenProfile? initialProfile;
   final CitizenProfileMediaSnapshot? initialProfileMedia;
   final CitizenProfileApi? profileApi;
@@ -1089,6 +1094,7 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
       widget.profileMediaCache ?? CitizenProfileMediaCache();
   late final SquareSessionProvider? _sessionProvider;
   CitizenProfile? _profile;
+  UserContact? _contact;
   CitizenProfileMediaSnapshot _media = const CitizenProfileMediaSnapshot();
   bool _resolved = false;
   bool _dependenciesReady = false;
@@ -1113,7 +1119,10 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
     _sessionProvider =
         widget.sessionProvider ?? context.read<SquareSessionProvider?>();
     _dependenciesReady = true;
-    if (!widget.isGroup) unawaited(_readCache());
+    if (!widget.isGroup) {
+      unawaited(_readCache());
+      unawaited(_readRemark());
+    }
   }
 
   @override
@@ -1131,6 +1140,12 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
   @override
   void didUpdateWidget(covariant _CitizenChatHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.peerUserId != widget.peerUserId ||
+        oldWidget.contactRemark != widget.contactRemark ||
+        oldWidget.isGroup != widget.isGroup) {
+      _contact = null;
+      if (!widget.isGroup) unawaited(_readRemark());
+    }
     if (oldWidget.peerUserId != widget.peerUserId ||
         oldWidget.isGroup != widget.isGroup ||
         oldWidget.initialProfile != widget.initialProfile ||
@@ -1171,6 +1186,27 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
     }
   }
 
+  Future<void> _readRemark() async {
+    if (widget.contactRemark != null) return;
+    final contacts = _contactServiceFromContextOrNull(context);
+    if (contacts == null) return;
+    final peer = widget.peerUserId;
+    try {
+      final matches = (await contacts.getContacts()).where(
+        (item) => item.cidNumber == peer,
+      );
+      if (!mounted ||
+          widget.isGroup ||
+          widget.peerUserId != peer ||
+          widget.contactRemark != null) {
+        return;
+      }
+      setState(() => _contact = matches.singleOrNull);
+    } on Object {
+      // 通讯录读取失败时继续展示已知昵称。
+    }
+  }
+
   Future<void> _openProfile() async {
     if (widget.isGroup || !mounted) return;
     await UserProfilePage.open(
@@ -1196,6 +1232,13 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
     final name = ProfilePresentation.forIdentityKey(
       widget.peerUserId,
     ).resolveDisplayName(publicName: _profile?.displayName ?? widget.title);
+    final remark =
+        (widget.contactRemark ??
+            (_profile == null || _contact?.userIdentity == _profile?.userIdentity
+                ? _contact?.contactRemark
+                : null))
+            ?.trim() ??
+        '';
     return InkWell(
       key: const ValueKey('chat-peer-profile-entry'),
       borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
@@ -1220,28 +1263,14 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
           ),
           SizedBox(width: AppLayout.scaled(context, 9)),
           Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 17),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  Language.of(context).uiIdentityCidNumber(
-                    (formatIdentityCidText(widget.peerUserId)).toString(),
-                  ),
-                  style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 12),
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-              ],
+            child: Text(
+              remark.isEmpty || remark == name ? name : '$remark（$name）',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppLayout.scaled(context, 17),
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

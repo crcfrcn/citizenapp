@@ -751,6 +751,7 @@ void _registerGroupManagePage() {
     await tester.pumpAndSettle();
     expect(find.text('测试群'), findsOneWidget);
     expect(find.text('成员 2 / --'), findsOneWidget);
+    expect(find.text('CN220-CTZN2-100000004-2026'), findsOneWidget);
   });
   testWidgets('admin 可见 添加 / 移除 / 改群名', (tester) async {
     await _pump(tester, 'CN220-CTZN2-100000003-2026');

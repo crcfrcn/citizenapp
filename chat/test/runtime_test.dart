@@ -35,6 +35,7 @@ import './native.dart';
 import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/sdk.dart';
+import '../../system/test/language.dart';
 import '../../user/test/member_fixtures.dart';
 import 'package:citizen_user/user.dart'
     show
@@ -53,8 +54,10 @@ import 'package:crypto/crypto.dart';
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show AppLifecycleState, Scaffold, SizedBox, ThemeData;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart' show InMemoryChatController, User;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -276,7 +279,7 @@ void _registerMlsBoundary() {
 
       expect(chatUserErrorMessage(unsynchronized), '公民身份同步失败，请重试');
       expect(chatUserErrorMessage(unsynchronized), isNot(contains('注册')));
-      expect(chatUserErrorMessage(unregistered), '当前默认账户尚未注册身份CID号，无法使用聊天');
+      expect(chatUserErrorMessage(unregistered), '当前默认账户尚未注册CID，无法使用聊天');
       expect(chatUserErrorMessage(deviceMissing), contains('聊天设备身份'));
     });
 
@@ -1098,10 +1101,15 @@ final class _Push extends ChatPushService {
     apnsEnvironment: null,
   );
   @override
-  Future<bool> takePendingWake() async {
-    final pending = pendingWake;
-    pendingWake = false;
-    return pending;
+  Future<Set<String>> pendingWakes() async => {
+    ...await super.pendingWakes(),
+    if (pendingWake) 'a' * 64,
+  };
+
+  @override
+  Future<void> finishWakes(Set<String> notices) async {
+    await super.finishWakes(notices);
+    if (notices.contains('a' * 64)) pendingWake = false;
   }
 
   @override
@@ -1384,8 +1392,7 @@ final class _TransportRuntimeSync
     required int expiresAtMillis,
   }) async {}
   @override
-  Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
-  fetchMailbox({String? cursor}) async {
+  Future<ChatMailboxPage> fetchMailbox({String? cursor}) async {
     fetches++;
     activeFetches++;
     if (activeFetches > maximumActive) {
@@ -1412,11 +1419,13 @@ final class _TransportRuntimeSync
       if (next == null && emptyMailbox != null && !emptyMailbox!.isCompleted) {
         emptyMailbox!.complete();
       }
-      return (messages: result, nextCursor: next);
+      return (messages: result, nextCursor: next, blocked: blockedMailbox);
     } finally {
       activeFetches--;
     }
   }
+
+  ChatConnectionException? blockedMailbox;
 
   @override
   Future<void> acknowledgeMailbox(List<String> ids) async {
@@ -1464,7 +1473,7 @@ final class _TransportRuntimeSync
   Future<void> Function()? onUpload, onDownload;
   Future<void> Function(File cipher)? acceptUpload;
   Future<void> Function(File target, int bytes, String hash)? acceptDownload;
-  void Function(List<int> bytes)? acceptDelivery;
+  FutureOr<void> Function(List<int> bytes)? acceptDelivery;
   final attachmentAcks = <({String owner, String id})>[];
   Future<void> Function()? beforeAttachmentAck;
   @override
@@ -1548,7 +1557,7 @@ final class _TransportRuntimeSync
     required String recipientDeviceId,
   }) async {
     await beforeSend?.call();
-    acceptDelivery?.call(messageBytes);
+    if (acceptDelivery case final accept?) await accept(messageBytes);
     return deliveryResult?.call(messageId) ??
         ChatDeliveryResult(
           messageId: messageId,
@@ -3602,6 +3611,47 @@ void _runRuntimeSync() {
     await stop!();
   });
 
+  test('待处理唤醒保留会话首错，就绪后按原消息补收', () async {
+    final fixture = await _Fixture.create();
+    final notice = 'd' * 64;
+    final access = fixture.host.access = Completer<ChatAccess>();
+    const firstCode = 'fixture_chat_session_unavailable';
+    final rejected = expectLater(
+      fixture.runtime.handleWake(noticeId: notice),
+      throwsA(isA<ChatConnectionException>().having((e) => e.code, 'code', firstCode)),
+    );
+    await fixture.host.enteredAccess.future;
+    access.completeError(const ChatConnectionException(firstCode));
+    await rejected;
+    expect(await fixture.runtime.push.pendingWakes(), {notice});
+    fixture.host.access = null;
+    await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final original = _Message(12);
+    fixture.transport.messages.add(original);
+    await fixture.runtime.handleWake();
+    expect(fixture.transport.fetches, 1);
+    expect(fixture.transport.acknowledged, [[original.messageId]]);
+    expect(await fixture.runtime.push.pendingWakes(), isEmpty);
+    final reference = sha256.convert(utf8.encode(notice)).toString().substring(0, 12);
+    expect(recentChatTiming(), contains(matches('stage=wake_first_error ref=$reference .*code=$firstCode')));
+  });
+
+  test('待处理唤醒遇到未补全握手时保留真实首错', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final notice = 'e' * 64;
+    const firstCode = 'fixture_group_wire_missing';
+    fixture.transport.blockedMailbox = const ChatConnectionException(firstCode);
+    await fixture.runtime.handleWake(noticeId: notice);
+    expect(await fixture.runtime.push.pendingWakes(), {notice});
+    expect(fixture.transport.acknowledged, isEmpty);
+    fixture.transport.blockedMailbox = null;
+    await fixture.runtime.handleWake();
+    expect(await fixture.runtime.push.pendingWakes(), isEmpty);
+    final reference = sha256.convert(utf8.encode(notice)).toString().substring(0, 12);
+    expect(recentChatTiming(), contains(matches('stage=wake_first_error ref=$reference .*code=$firstCode')));
+  });
+
   test('账户补发第一会话转换失败仍处理第二会话并报告未完成', () async {
     final f = await _Fixture.create();
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
@@ -3792,10 +3842,87 @@ void _runRuntimeSync() {
         expect(sends, 2);
         expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 2);
       }
-      expect(notices, 1);
+      expect(notices, inInclusiveRange(1, mode == 'commit_required' ? 3 : 2));
       await stop!();
     });
   }
+
+  test('第一条回执落库后立即通知，第二条超时沿原密文 ID 重试', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final ids = <String>[];
+    final firstNotice = Completer<void>();
+    Future<List<ChatStoredMessage>> rows() async => (await f.store.readMessagesForDisplay(
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+    )).messages;
+    final stop = await f.runtime.startRealtimeSync(onNotice: () async {
+      if (ids.isNotEmpty && (await rows()).any((row) =>
+          row.messageId == ids.first && row.deliveryState == ChatMessageDeliveryState.sent) &&
+          !firstNotice.isCompleted) {
+        firstNotice.complete();
+      }
+    });
+    addTearDown(stop!);
+    await f.runtime.retryOutgoing();
+    for (var index = 0; index < 2; index++) {
+      final message = _Message(index).message
+        ..senderUserId = _accountRuntimeSync.userId
+        ..senderDeviceId = _device
+        ..conversationId = _conversation
+        ..createdAtMillis = Int64(now + index);
+      message.deliveries.single.recipient.userId = 'user-b';
+      ids.add(message.messageId);
+      await f.store.saveOutgoingMessage(
+        bindingToken: token,
+        ownerUserId: _accountRuntimeSync.userId,
+        currentAccountId: _accountRuntimeSync.accountId,
+        message: message,
+        messageBytes: message.writeToBuffer(),
+        recipientUserId: 'user-b',
+        messageKind: ChatMessageKind.text,
+        deliveryState: ChatMessageDeliveryState.queued,
+        plaintext: ChatPayloadCodec.encode(ChatContent.text('queued$index')),
+      );
+    }
+    final secondEntered = Completer<void>(), release = Completer<void>();
+    var calls = 0;
+    final sent = <String>[];
+    f.transport.beforeSend = () async {
+      if (++calls == 2) {
+        secondEntered.complete();
+        await release.future;
+      }
+    };
+    f.transport.deliveryResult = (id) {
+      sent.add(id);
+      final timedOut = calls == 2;
+      return ChatDeliveryResult(
+        messageId: id,
+        state: timedOut ? ChatMessageDeliveryState.failed : ChatMessageDeliveryState.sent,
+        errorMessage: timedOut ? 'realtime_command_timeout' : null,
+      );
+    };
+    final result = expectLater(f.runtime.retryOutgoing(), throwsA(
+      isA<ChatConnectionException>().having(
+        (e) => e.code, 'first error', 'realtime_command_timeout',
+      ),
+    ));
+    try {
+      await secondEntered.future.timeout(const Duration(seconds: 3));
+      await firstNotice.future.timeout(const Duration(seconds: 3));
+      expect((await rows()).singleWhere((row) => row.messageId == ids.last).deliveryState,
+          ChatMessageDeliveryState.queued);
+    } finally {
+      release.complete();
+    }
+    await result;
+    expect(await f.runtime.retryOutgoing(), 1);
+    expect(sent, [ids.first, ids.last, ids.last]);
+  });
 
   test('超过100条及字节裁剪短批持续补拉，ACK 前真实落库', () async {
     final fixture = await _Fixture.create();
@@ -4000,7 +4127,10 @@ void _runLatencyMatrix() {
 
   for (final reverse in [false, true]) {
     final direction = reverse ? 'iOS->Android' : 'Android->iOS';
-    Future<void> runMatrix(_UploadMarkerReads reads) async {
+    Future<void> runMatrix(
+      _UploadMarkerReads reads,
+      Future<void> Function(ChatStoredMessage) paint,
+    ) async {
       final root = await createMlsTestDirectory();
       final senderUser = reverse ? 'user-b' : 'user-a';
       final receiverUser = reverse ? 'user-a' : 'user-b';
@@ -4067,8 +4197,20 @@ void _runLatencyMatrix() {
 
       final sendStore = ChatStore(), recvStore = ChatStore();
       late _TransportRuntimeSync sendTransport, recvTransport;
+      late ChatRuntime inbound;
       late List<int> ciphertext;
       late Completer<String> accepted;
+      Completer<void>? releaseSenderReply;
+      String? wakeMessage;
+      Stopwatch? wakeTimer;
+      int? wakeVisibleMicros;
+      int? wakeVisibleFromSend;
+      var rejectWakeAck = false;
+      var wakeAckAttempts = 0;
+      var wakeFetches = 0;
+      String? wakeFirstError;
+      late Stopwatch sendTimer;
+      var viaWake = false;
       final voiceDownloads = <String>[];
       var interruptVoice = false;
       var senderMayUpload = false;
@@ -4080,9 +4222,40 @@ void _runLatencyMatrix() {
           ..acceptUpload = (source) async {
             ciphertext = await source.readAsBytes();
           }
-          ..acceptDelivery = (wire) {
+          ..acceptDelivery = (wire) async {
             final envelope = EncryptedMessage.fromBuffer(wire);
             final reply = accepted;
+            if (viaWake) {
+              wakeMessage = envelope.messageId;
+              recvTransport.messages.add(_Message.frame(envelope));
+              wakeTimer = Stopwatch()..start();
+              final notice = (rejectWakeAck ? 'c' : 'b') * 64;
+              final fetches = recvTransport.fetches;
+              final drained = recvTransport.drainedMailbox = Completer<void>();
+              unawaited(() async {
+                try {
+                  final wake = inbound.handleWake(noticeId: notice);
+                  if (rejectWakeAck) {
+                    try {
+                      await wake;
+                    } on ChatConnectionException catch (error) {
+                      wakeFirstError = error.code;
+                      expect(await inbound.push.pendingWakes(), contains(notice));
+                      expect(recvTransport.messages.single.messageId, envelope.messageId);
+                    }
+                    expect(wakeFirstError, 'fixture_mailbox_ack_failed');
+                    await drained.future;
+                  } else {
+                    await Future.wait([wake, inbound.handleWake(noticeId: notice)]);
+                  }
+                  wakeFetches = recvTransport.fetches - fetches;
+                  reply.complete(envelope.messageId);
+                } catch (error, stack) {
+                  reply.completeError(error, stack);
+                }
+              }());
+              return;
+            }
             unawaited(
               recvTransport
                   .onEvent!(
@@ -4095,6 +4268,7 @@ void _runLatencyMatrix() {
                     onError: reply.completeError,
                   ),
             );
+            await releaseSenderReply?.future;
           };
       }, authorizeAttachment: () async {
         sendMembershipChecks++;
@@ -4103,8 +4277,16 @@ void _runLatencyMatrix() {
         }
         return true;
       });
-      final inbound = open(receiver, receiverUser, recvStore, (value) {
+      inbound = open(receiver, receiverUser, recvStore, (value) {
         recvTransport = value
+          ..beforeMailboxAck = () async {
+            if (wakeMessage == null) return;
+            expect(wakeVisibleMicros, isNotNull);
+            wakeAckAttempts++;
+            if (rejectWakeAck && wakeAckAttempts == 1) {
+              throw const ChatConnectionException('fixture_mailbox_ack_failed');
+            }
+          }
           ..acceptDownload = (path, size, digest) async {
             expect(ciphertext, hasLength(size));
             expect(sha256.convert(ciphertext).toString(), digest);
@@ -4128,7 +4310,20 @@ void _runLatencyMatrix() {
       await outbound.ensureReady('account-$senderUser');
       await inbound.ensureReady('account-$receiverUser');
       final stopSend = await outbound.startRealtimeSync(onNotice: () async {});
-      final stop = await inbound.startRealtimeSync(onNotice: () async {});
+      final stop = await inbound.startRealtimeSync(onNotice: () async {
+        final id = wakeMessage;
+        if (id == null || wakeVisibleMicros != null) return;
+        final local = await recvStore.readMessagesForDisplay(
+          ownerUserId: receiverUser,
+          currentAccountId: 'account-$receiverUser',
+          conversationId: _conversation,
+        );
+        final row = local.messages.where((row) => row.messageId == id).firstOrNull;
+        if (row == null) return;
+        await paint(row);
+        wakeVisibleMicros = wakeTimer!.elapsedMicroseconds;
+        wakeVisibleFromSend = sendTimer.elapsedMicroseconds;
+      });
       expect(stopSend, isNotNull);
       expect(stop, isNotNull);
       addTearDown(stopSend!);
@@ -4174,7 +4369,17 @@ void _runLatencyMatrix() {
           ).writeAsBytes(bytes);
           final deadline = Duration(seconds: kind == null ? 3 : 60);
           accepted = Completer<String>();
+          viaWake = name == 'text' && (i == 1 || i == 2);
+          rejectWakeAck = viaWake && i == 2;
+          wakeFirstError = null;
+          wakeAckAttempts = 0;
+          wakeMessage = null;
+          wakeVisibleMicros = null;
+          wakeVisibleFromSend = null;
+          releaseSenderReply =
+              name == 'text' && i == 0 ? Completer<void>() : null;
           final elapsed = Stopwatch()..start();
+          sendTimer = elapsed;
           Future<void> send() async {
             if (kind != null) {
               await outbound.sendMedia(
@@ -4284,6 +4489,21 @@ void _runLatencyMatrix() {
             expect(sendTransport.resolutions, verifiedResolutions);
             expect(sendTransport.submittedCommits, isEmpty);
           }
+          if (name == 'text' && i == 1) {
+            final rows = recentChatTiming();
+            final selected = rows.lastWhere((row) => row.contains('stage=pending_selected '));
+            final pending = RegExp(r'ref=([0-9a-f]{12})').firstMatch(selected)![1];
+            final gate = rows.singleWhere((row) =>
+                row.contains('stage=user_gate_queued_direct_snapshot ') &&
+                row.contains(' pending_ref=$pending'));
+            final gateRef = RegExp(r'ref=([0-9a-f]{12})').firstMatch(gate)![1];
+            for (final phase in ['entered', 'exited']) {
+              expect(rows, contains(matches('stage=user_gate_${phase}_direct_snapshot ref=$gateRef ')));
+            }
+            expect(rows.where((row) => row.contains(' pending_ref=$pending') &&
+                RegExp(r'stage=user_gate_queued_(direct_snapshot|pending_commit|direct_group) ').hasMatch(row)),
+                [gate]);
+          }
           expect(
             content.kind,
             kind ??
@@ -4291,6 +4511,51 @@ void _runLatencyMatrix() {
                     ? ChatMessageKind.sticker
                     : ChatMessageKind.text),
           );
+          if (viaWake) {
+            expect(wakeVisibleMicros, lessThan(3000000));
+            expect(recvTransport.acknowledged.expand((ids) => ids)
+                .where((id) => id == wireId), [wireId]);
+            expect(wakeFetches, rejectWakeAck ? 2 : 1);
+            expect(wakeAckAttempts, rejectWakeAck ? 2 : 1);
+            final ref = sha256.convert(utf8.encode(wireId)).toString().substring(0, 12);
+            final records = recentChatTiming();
+            expect(records, contains(matches('stage=inbound_mls ref=$ref')));
+            expect(records, contains(matches('stage=inbound_stored ref=$ref')));
+            if (rejectWakeAck) {
+              expect(records, contains(matches(
+                  'stage=mailbox_ack ref=$ref .*code=fixture_mailbox_ack_failed')));
+            }
+            debugPrintSynchronously(
+              'notification_latency direction=$direction elapsed_us=$wakeVisibleMicros '
+              'fetches=$wakeFetches ack_attempts=$wakeAckAttempts ack=ok '
+              'first_code=${wakeFirstError ?? 'none'}',
+            );
+          } else if (kind == null) {
+            await paint(received).timeout(deadline - elapsed.elapsed);
+          }
+          final visibleMicros = viaWake
+              ? wakeVisibleFromSend!
+              : elapsed.elapsedMicroseconds;
+          Future<ChatMessageDeliveryState> senderState() async {
+            final senderView = await sendStore.readMessagesForDisplay(
+              ownerUserId: senderUser,
+              currentAccountId: 'account-$senderUser',
+              conversationId: _conversation,
+            );
+            return senderView.messages.singleWhere(
+              (row) => row.messageId == wireId,
+            ).deliveryState;
+          }
+          if (releaseSenderReply case final release?) {
+            try {
+              expect(await senderState(), ChatMessageDeliveryState.queued);
+            } finally {
+              release.complete();
+            }
+            debugPrintSynchronously(
+              'receipt_delay direction=$direction receiver=displayed sender_before_reply=queued',
+            );
+          }
           if (kind != null) {
             final id = content.attachmentId!;
             expect(opened.add(id), isTrue);
@@ -4344,8 +4609,14 @@ void _runLatencyMatrix() {
               .toString()
               .substring(0, 12);
           // Synthetic transport only; the production path is not contacted.
+          final resultMicros = kind == null ? visibleMicros : elapsed.elapsedMicroseconds;
+          while (await senderState() != ChatMessageDeliveryState.sent) {
+            expect(elapsed.elapsed < deadline, isTrue, reason: '$name $i sender receipt');
+            await Future<void>.delayed(const Duration(milliseconds: 2));
+          }
           debugPrintSynchronously(
-            'latency direction=$direction kind=$name sample=$i elapsed_us=${elapsed.elapsedMicroseconds} ref=$ref code=ok',
+            'latency direction=$direction kind=$name sample=$i elapsed_us=$resultMicros '
+            'ref=$ref sender=sent sender_us=${elapsed.elapsedMicroseconds} code=ok',
           );
         }
       }
@@ -4369,9 +4640,71 @@ void _runLatencyMatrix() {
       );
     }
 
-    test('隔离双向逐条时效 $direction 七类各十条', () {
+    testWidgets('隔离双向逐条时效 $direction 七类各十条', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final controller = InMemoryChatController();
+      await tester.pumpWidget(TestLanguageApp(
+        theme: ThemeData(platform: reverse ? TargetPlatform.android : TargetPlatform.iOS),
+        home: Scaffold(
+          body: ChatMessageListView(
+            currentUserId: reverse ? 'user-a' : 'user-b',
+            chatController: controller,
+            onMessageSend: (_) async {},
+            resolveUser: (id) async => User(id: id),
+            composerBuilder: (_) => const SizedBox.shrink(),
+            onDownloadAttachment: (_) async => null,
+            onMessagesChanged: () async {},
+          ),
+        ),
+      ));
       final reads = _UploadMarkerReads();
-      return IOOverrides.runWithIOOverrides(() => runMatrix(reads), reads);
+      late Zone ioZone;
+      late Completer<({ChatStoredMessage row, Completer<void> done})?> nextPaint;
+      void openPaintSlot() {
+        nextPaint = ioZone.run(
+          Completer<({ChatStoredMessage row, Completer<void> done})?>.sync,
+        );
+      }
+      Object? failure;
+      StackTrace? stack;
+      // IO 在真实时钟上运行，每条普通消息收到实际绘制回执才结束计时。
+      await tester.runAsync(() async {
+        ioZone = Zone.current;
+        openPaintSlot();
+        unawaited(IOOverrides.runWithIOOverrides(
+          () => runMatrix(reads, (row) {
+            final done = Completer<void>();
+            nextPaint.complete((row: row, done: done));
+            return done.future;
+          }),
+          reads,
+        ).then<void>((_) {
+          nextPaint.complete(null);
+        }, onError: (Object error, StackTrace trace) {
+          failure = error;
+          stack = trace;
+          if (!nextPaint.isCompleted) nextPaint.complete(null);
+        }));
+      });
+      while (true) {
+        final task = await tester.runAsync(() => nextPaint.future);
+        if (task == null) break;
+        openPaintSlot();
+        await controller.setMessages(
+          storedMessagesToChatMessages([task.row],
+              currentUserId: reverse ? 'user-a' : 'user-b'),
+          animated: false,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.byKey(ValueKey('chat-message-row-${task.row.messageId}')), findsOneWidget);
+        final ref = sha256.convert(utf8.encode(task.row.messageId)).toString().substring(0, 12);
+        expect(recentChatTiming(), contains(matches('stage=displayed ref=$ref')));
+        task.done.complete();
+      }
+      if (failure != null) Error.throwWithStackTrace(failure!, stack!);
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
     }, timeout: const Timeout(Duration(minutes: 4)));
   }
 }

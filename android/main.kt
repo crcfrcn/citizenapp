@@ -92,18 +92,15 @@ class ChatNotificationService : FlutterFirebaseMessagingService() {
             return
         }
 
-        val displayed = getSharedPreferences("chat_notifications", Context.MODE_PRIVATE)
+        val displayed = getSharedPreferences(RECEIPTS, Context.MODE_PRIVATE)
         if (displayed.contains(noticeId)) {
             trace("dedup", "already_displayed")
             return
         }
-        val openApp = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
-            openApp,
+            openIntent(this, noticeId),
             PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, CHANNEL)
@@ -139,9 +136,29 @@ class ChatNotificationService : FlutterFirebaseMessagingService() {
 
     companion object {
         private const val CHANNEL = "chat_messages"
+        private const val RECEIPTS = "chat_notifications"
+        private const val OPEN_ACTION = "com.crcfrcn.citizenapp.CHAT_WAKE"
         private const val RECEIPT_TTL = 7 * 24 * 60 * 60 * 1000L
         private const val MAX_RECEIPTS = 2048
         private val noticePattern = Regex("^[a-f0-9]{64}$")
+
+        internal fun openIntent(context: Context, id: String) =
+            Intent(context, MainActivity::class.java).apply {
+                action = OPEN_ACTION
+                data = Uri.Builder().scheme("citizenapp").authority("chat-wake").appendPath(id).build()
+                putExtra("event", "chat_wake")
+                putExtra("notice_id", id)
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+
+        fun openedPayload(context: Context, intent: Intent): Map<String, String>? {
+            if (intent.action != OPEN_ACTION || intent.getStringExtra("event") != "chat_wake") return null
+            val id = intent.getStringExtra("notice_id") ?: return null
+            if (!noticePattern.matches(id) || intent.data?.lastPathSegment != id) return null
+            val seen = context.getSharedPreferences(RECEIPTS, Context.MODE_PRIVATE).getLong(id, 0)
+            if (System.currentTimeMillis() - seen !in 0..RECEIPT_TTL) return null
+            return mapOf("event" to "chat_wake", "notice_id" to id)
+        }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -178,6 +195,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var networkGeneration = 0
     private var chatMediaChannel: ChatMediaChannel? = null
     private var chatStorageChannel: ChatStorageChannel? = null
+    private var chatOpenChannel: EventChannel? = null
+    private var chatOpenSink: EventChannel.EventSink? = null
+    private var pendingChatOpen: Map<String, String>? = null
     private var squareMediaChannel: SquareMediaChannel? = null
     private val notificationPermissionRequestCode = 170517
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
@@ -210,6 +230,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureChatOpen(intent)
         val artwork = LaunchArtwork(this) {
             launchArtworkDrawn = true
             if (!launchSystemExited) {
@@ -274,6 +295,13 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
         super.onNewIntent(intent)
+        captureChatOpen(intent)
+    }
+
+    private fun captureChatOpen(intent: Intent) {
+        val payload = ChatNotificationService.openedPayload(this, intent) ?: return
+        val sink = chatOpenSink
+        if (sink == null) pendingChatOpen = payload else sink.success(payload)
     }
 
     private fun walletSessionKey(): javax.crypto.SecretKey {
@@ -333,6 +361,20 @@ class MainActivity : FlutterFragmentActivity() {
         }
         chatMediaChannel = ChatMediaChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         chatStorageChannel = ChatStorageChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        chatOpenChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/chat_open").apply {
+            setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    chatOpenSink = events
+                    val pending = pendingChatOpen
+                    pendingChatOpen = null
+                    if (pending != null) events.success(pending)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    chatOpenSink = null
+                }
+            })
+        }
         // 钱包SDK仅保存授权会话；密文在应用私有区，AES密钥只留Android Keystore。 / The wallet SDK only saves the authorization session; the cryptic text is in the private area of the application, and the AES key is only left in Android Keystore.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/metamask")
             .setMethodCallHandler { call, result ->
@@ -541,6 +583,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        chatOpenChannel?.setStreamHandler(null)
+        chatOpenChannel = null
+        chatOpenSink = null
         flutterEngine.renderer.removeIsDisplayingFlutterUiListener(launchDisplayListener)
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null

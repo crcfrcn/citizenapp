@@ -22,6 +22,7 @@ import 'package:citizen_chat/frame.dart';
 import 'package:citizen_system/session.dart'
     show ServiceUserIdentity, SquareApiException;
 import 'package:citizen_system/push.dart';
+import 'package:citizen_system/log.dart' show AppLog;
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
 import 'package:citizen_wallet/history.dart' show WalletTransferReference;
@@ -245,6 +246,8 @@ class _ChatRealtimeHub {
   Future<bool>? connecting;
   Future<int>? outgoing;
   bool outgoingRequested = false;
+  bool noticeRequested = false;
+  Future<void>? notice;
   Future<void> Function()? stopPhysical;
   ChatServiceTransport? transport;
   Timer? reconnectTimer;
@@ -1163,26 +1166,72 @@ class _ChatUserMutationLease {
 }
 
 class _ChatUserMutationGate {
-  final Map<String, Future<void>> _tails = <String, Future<void>>{};
+  final _tails = <String, ({Future<void> done, String? trace})>{};
+  static int _sequence = 0;
 
-  Future<T> run<T>(String userId, Future<T> Function() action) {
-    final previous = _tails[userId] ?? Future<void>.value();
+  Future<T> run<T>(
+    String userId,
+    Future<T> Function() action, {
+    String? operation,
+    String? timingReference,
+  }) {
+    final previous = _tails[userId];
+    final trace = operation != null && AppLog.diagnosticsEnabled
+        ? 'gate:${DateTime.now().microsecondsSinceEpoch}:${++_sequence}'
+        : null;
+    final wait = trace == null ? null : (Stopwatch()..start());
+    if (trace != null) {
+      // dispatch_ref 关联直接前驱，pending_ref 关联发起等待的消息。
+      chatMessageTrace(
+        trace,
+        'user_gate_queued_$operation',
+        'ok',
+        dispatchId: previous?.trace,
+        pendingId: timingReference,
+        elapsedMicros: 0,
+      );
+    }
     final completer = Completer<T>();
-    final tail = completer.future.then<void>((_) {}, onError: (_) {});
+    final tail = (
+      done: completer.future.then<void>((_) {}, onError: (_) {}),
+      trace: trace,
+    );
     _tails[userId] = tail;
 
     unawaited(() async {
+      Stopwatch? hold;
+      void finish(String code) {
+        if (trace == null) return;
+        chatMessageTrace(
+          trace,
+          'user_gate_exited_$operation',
+          code,
+          elapsedMicros: hold!.elapsedMicroseconds,
+        );
+      }
       try {
         try {
-          await previous;
+          await previous?.done;
         } catch (_) {
           // 前一操作失败不能毒化同一 user ID 的后续本地队列。 / If the previous operation fails, the subsequent local queue of the same user ID cannot be poisoned.
         }
-        completer.complete(await action());
+        if (trace != null) {
+          hold = Stopwatch()..start();
+          chatMessageTrace(
+            trace,
+            'user_gate_entered_$operation',
+            'ok',
+            elapsedMicros: wait!.elapsedMicroseconds,
+          );
+        }
+        final value = await action();
+        finish('ok');
+        completer.complete(value);
       } catch (error, stackTrace) {
+        if (hold != null) finish(chatDiagnosticCode(error));
         completer.completeError(error, stackTrace);
       } finally {
-        if (identical(_tails[userId], tail)) {
+        if (identical(_tails[userId]?.done, tail.done)) {
           final _ = _tails.remove(userId);
         }
       }
@@ -1236,11 +1285,16 @@ class _ChatBindingFencedMlsCrypto
   final MlsGroupCrypto _delegate;
   static final Object _messageGuardZoneKey = Object();
 
-  Future<T> _run<T>(Future<T> Function() operation, {bool verifyTree = true}) =>
+  Future<T> _run<T>(
+    Future<T> Function() operation, {
+    bool verifyTree = true,
+    String gateOperation = 'mls',
+  }) =>
       _runtime._runBindingFileMutation(
         _bindingToken,
         operation,
         verifyTree: verifyTree,
+        gateOperation: gateOperation,
       );
 
   @override
@@ -1254,7 +1308,8 @@ class _ChatBindingFencedMlsCrypto
       _run(() => _delegate.acknowledgeMessage(messageId));
   @override
   Future<List<Map<String, dynamic>>> pendingMessageResults(String? messageId) =>
-      _run(() => _delegate.pendingMessageResults(messageId), verifyTree: false);
+      _run(() => _delegate.pendingMessageResults(messageId),
+          verifyTree: false, gateOperation: 'mls_pending');
 
   @override
   Future<void> finishCommit(String operationId, {required bool accepted}) =>
@@ -1331,12 +1386,30 @@ class _ChatBindingFencedMlsCrypto
   });
 
   @override
-  Future<GroupInbound> groupProcess(MlsWireMessage wire) =>
-      _run(() => _delegate.groupProcess(wire));
+  Future<GroupInbound> groupProcess(MlsWireMessage wire) => _run(() async {
+    final id = Zone.current[_messageGuardZoneKey] as String?;
+    if (id == null || !AppLog.diagnosticsEnabled) {
+      return _delegate.groupProcess(wire);
+    }
+    final timer = Stopwatch()..start();
+    var code = 'ok';
+    try {
+      final inbound = await _delegate.groupProcess(wire);
+      if (inbound.status == GroupProcessStatus.outOfOrder) code = 'out_of_order';
+      return inbound;
+    } catch (error) {
+      code = chatDiagnosticCode(error);
+      rethrow;
+    } finally {
+      chatMessageTrace(id, 'inbound_mls', code,
+          elapsedMicros: timer.elapsedMicroseconds);
+    }
+  }, gateOperation: 'mls_receive');
 
   @override
   Future<GroupState> groupState(String groupId) =>
-      _run(() => _delegate.groupState(groupId), verifyTree: false);
+      _run(() => _delegate.groupState(groupId),
+          verifyTree: false, gateOperation: 'mls_group_state');
 }
 
 class _ChatCrossIsolateLease {
@@ -2392,6 +2465,7 @@ class ChatRuntime {
     Future<T> Function() operation, {
     bool verifyTree = true,
     String? timingReference,
+    String gateOperation = 'bound_file',
   }) {
     return _runFileMutation(
       () => _runUserMutation(
@@ -2399,6 +2473,7 @@ class ChatRuntime {
         bindingToken: bindingToken,
         verifyTree: verifyTree,
         timingReference: timingReference,
+        gateOperation: gateOperation,
         operation: operation,
       ),
     );
@@ -2410,6 +2485,7 @@ class ChatRuntime {
     ChatBindingFenceToken? bindingToken,
     bool validateTokenAfter = true,
     bool verifyTree = true,
+    String gateOperation = 'user_file',
   }) {
     return _runFileMutation(
       () => _runUserMutation(
@@ -2417,6 +2493,7 @@ class ChatRuntime {
         bindingToken: bindingToken,
         validateTokenAfter: validateTokenAfter,
         verifyTree: verifyTree,
+        gateOperation: gateOperation,
         operation: operation,
       ),
     );
@@ -2429,6 +2506,7 @@ class ChatRuntime {
     bool validateTokenAfter = true,
     bool verifyTree = true,
     String? timingReference,
+    required String gateOperation,
   }) {
     final existing = Zone.current[_userMutationZoneKey];
     if (existing is _ChatUserLeaseScope &&
@@ -2524,7 +2602,7 @@ class ChatRuntime {
         // 释放失败必须上抛；遗留 lease 由下一进程启动 preflight 恢复。 / If the release fails, it must be thrown up; the legacy lease is restored by the next process to start preflight.
         await phase('chat_lease_release', lease.release);
       }
-    });
+    }, operation: gateOperation, timingReference: timingReference);
   }
 
   static bool _sameBindingToken(
@@ -2543,6 +2621,7 @@ class ChatRuntime {
     return _runUserFileMutation(
       userId: account.userId,
       verifyTree: false,
+      gateOperation: 'binding',
       operation: () async {
         await _requireCurrentAccount(account, generation);
         final token = await _store.convergeFinalizedBinding(
@@ -4224,7 +4303,7 @@ class ChatRuntime {
           }
         }
         return Map<String, String>.unmodifiable(paths);
-      });
+      }, gateOperation: 'cached_media');
       // 进页只解析本机路径。入站事件负责自动补取，用户点原附件可主动重试。
       return paths;
     } catch (_) {
@@ -4756,9 +4835,8 @@ class ChatRuntime {
         }
       }
       final hub = _realtimeHubs[context.account.accountId];
-      if (hub != null &&
-          (sent != 0 || pendingError != null || deliveryError != null)) {
-        await _notifyRealtimeHub(hub);
+      if (hub != null && (pendingError != null || requeued)) {
+        unawaited(_notifyRealtimeHub(hub));
       }
       if (pendingError != null || deliveryError != null) {
         throw ChatConnectionException(
@@ -5161,12 +5239,7 @@ class ChatRuntime {
     Future<Map<String, dynamic>?> readPending() => _traceMessagePhase(
       timingReference,
       'direct_pending_commit',
-      () => _runBindingFileMutation(
-        context.bindingToken,
-        () => _pendingDirectCommit(context, operation),
-        verifyTree: false,
-        timingReference: timingReference,
-      ),
+      () => _pendingDirectCommit(context, operation),
     );
     late final List<int> bound;
     Map<String, dynamic>? staged;
@@ -5182,7 +5255,13 @@ class ChatRuntime {
             verificationAge.start();
             return result;
           });
-      final pending = readPending();
+      final pending = _runBindingFileMutation(
+        context.bindingToken,
+        readPending,
+        verifyTree: false,
+        timingReference: timingReference,
+        gateOperation: 'pending_commit',
+      );
       await Future.wait<Object?>([binding, pending]);
       final result = await binding;
       staged = await pending;
@@ -5205,11 +5284,39 @@ class ChatRuntime {
         () => _readDirectGroup(context, conversationId),
       );
     }
-    if (!combine) staged = await readPending();
+    var local = bound.isEmpty ? null : mlsGroupId(bound);
+    ({GroupState state, Map<String, dynamic>? rosterCommit})? cachedGroup;
+    MlsException? missingLocalGroup;
+    if (!combine) {
+      final cachedId = hasBinding ? local : null;
+      staged = await _runBindingFileMutation(
+        context.bindingToken,
+        () async {
+          final pending = await readPending();
+          if (cachedId != null &&
+              (pending == null || pending['commit_accepted'] == false)) {
+            try {
+              cachedGroup = await _readLocalDirectGroup(
+                context,
+                cachedId,
+                timingReference,
+              );
+            } on MlsException catch (error) {
+              // 原缺组恢复由租约外的流程处理。
+              if (error.code != MlsErrorCode.groupMissing) rethrow;
+              missingLocalGroup = error;
+            }
+          }
+          return pending;
+        },
+        verifyTree: false,
+        timingReference: timingReference,
+        gateOperation: 'direct_snapshot',
+      );
+    }
     if (staged?['commit_accepted'] == false) {
       staged = null;
     }
-    var local = bound.isEmpty ? null : mlsGroupId(bound);
     if (staged != null && local != null && staged['group_id'] != local) {
       await crypto.settlePendingCommit(operation, accepted: false);
       await crypto.acknowledgeMessage(operation);
@@ -5225,12 +5332,13 @@ class ChatRuntime {
           (
             state: state,
             rosterCommit: rosterCommit,
-          ) = await _readDirectGroupState(
+          ) = cachedGroup ?? await _readDirectGroupState(
             context,
             conversationId,
             localGroup,
             timingReference: timingReference,
             withRosterCommit: true,
+            missingLocalGroup: missingLocalGroup,
           );
         } on MlsException catch (error) {
           if (error.code != MlsErrorCode.groupMissing ||
@@ -5500,12 +5608,32 @@ class ChatRuntime {
   }
 
   Future<({GroupState state, Map<String, dynamic>? rosterCommit})>
+  _readLocalDirectGroup(
+    ChatRuntimeAccountContext context,
+    String id,
+    String? timingReference,
+  ) => _traceMessagePhase(timingReference, 'direct_local_group_read', () async {
+    final state = await _traceMessagePhase(
+      timingReference,
+      'direct_local_group_state',
+      () => context.crypto.groupState(id),
+    );
+    final rosterCommit = await _traceMessagePhase(
+      timingReference,
+      'direct_pending_roster_commit',
+      () => _pendingDirectCommit(context, _attachmentRosterOperation(state)),
+    );
+    return (state: state, rosterCommit: rosterCommit);
+  });
+
+  Future<({GroupState state, Map<String, dynamic>? rosterCommit})>
   _readDirectGroupState(
     ChatRuntimeAccountContext context,
     String conversationId,
     String groupId, {
     String? timingReference,
     bool withRosterCommit = false,
+    MlsException? missingLocalGroup,
   }) async {
     Future<GroupState> readState(String id) => _traceMessagePhase(
       timingReference,
@@ -5518,24 +5646,16 @@ class ChatRuntime {
       String id,
     ) async {
       if (!withRosterCommit) return (state: await readState(id), rosterCommit: null);
-      return _traceMessagePhase(
-        timingReference,
-        'direct_local_group_read',
-        () => _runBindingFileMutation(context.bindingToken, () async {
-          final state = await readState(id);
-          final rosterCommit = await _traceMessagePhase(
-            timingReference,
-            'direct_pending_roster_commit',
-            () => _pendingDirectCommit(
-              context,
-              _attachmentRosterOperation(state),
-            ),
-          );
-          return (state: state, rosterCommit: rosterCommit);
-        }, verifyTree: false, timingReference: timingReference),
+      return _runBindingFileMutation(
+        context.bindingToken,
+        () => _readLocalDirectGroup(context, id, timingReference),
+        verifyTree: false,
+        timingReference: timingReference,
+        gateOperation: 'direct_group',
       );
     }
     try {
+      if (missingLocalGroup != null) throw missingLocalGroup;
       return await read(groupId);
     } on MlsException catch (error) {
       if (error.code != MlsErrorCode.groupMissing) rethrow;
@@ -5780,6 +5900,7 @@ class ChatRuntime {
           state: ChatMessageDeliveryState.failed,
           errorMessage: 'chat_message_invalid',
         );
+        _notifyAfterSend(context);
         continue;
       }
       if (_messageExpired(
@@ -5793,6 +5914,7 @@ class ChatRuntime {
           state: ChatMessageDeliveryState.failed,
           errorMessage: 'chat_message_expired',
         );
+        _notifyAfterSend(context);
         continue;
       }
       final group = (
@@ -5822,13 +5944,18 @@ class ChatRuntime {
           superseded.add(message);
           continue;
         }
-        await _store.markOutgoingDelivery(
-          bindingToken: context.bindingToken,
-          ownerUserId: context.account.userId,
-          messageId: item.messageId,
-          state: result.state,
-          errorMessage: result.errorMessage,
+        await _traceMessagePhase(
+          item.messageId,
+          'outbound_status_stored',
+          () => _store.markOutgoingDelivery(
+            bindingToken: context.bindingToken,
+            ownerUserId: context.account.userId,
+            messageId: item.messageId,
+            state: result.state,
+            errorMessage: result.errorMessage,
+          ),
         );
+        _notifyAfterSend(context);
         if (result.state == ChatMessageDeliveryState.sent) {
           sent += 1;
         } else if (result.errorMessage != 'commit_required') {
@@ -5965,10 +6092,30 @@ class ChatRuntime {
   }
 
   /// 系统推送只表示邮箱可能变化；补拉后统一重试本机可靠待发队列。 / The system push only indicates that the mailbox may change; after making up, retry the reliable queue of this machine to be sent.
-  Future<void> handleWake() async {
-    final account = await _readAccount();
-    final context = await _readyContext(account);
-    await _drainMailbox(account, context.transport);
+  Future<void> handleWake({String? noticeId}) async {
+    var stage = 'wake_store';
+    final timer = noticeId != null && AppLog.diagnosticsEnabled
+        ? (Stopwatch()..start()) : null;
+    try {
+      if (noticeId != null) await ChatPushService.storeWake(noticeId);
+      stage = 'wake_session';
+      final account = await _readAccount();
+      final context = await _readyContext(account);
+      if (timer != null) {
+        chatMessageTrace(noticeId!, stage, 'ok',
+            elapsedMicros: timer.elapsedMicroseconds);
+      }
+      stage = 'wake_fetch';
+      await _drainMailbox(account, context.transport,
+          rerunIfBusy: noticeId != null);
+    } catch (error) {
+      if (noticeId != null) await _rememberWakeError(noticeId, stage, error);
+      if (timer != null) {
+        chatMessageTrace(noticeId!, stage, chatDiagnosticCode(error),
+            elapsedMicros: timer.elapsedMicroseconds);
+      }
+      rethrow;
+    }
     await retryOutgoing();
   }
 
@@ -6065,14 +6212,27 @@ class ChatRuntime {
   }
 
   /// 数据通知只重读本地；不代表连接就绪，也不能再次发起网络补发。 / Data notifications only reread locally; it does not mean that the connection is ready, and network reissue cannot be initiated again.
-  Future<void> _notifyRealtimeHub(_ChatRealtimeHub hub) async {
-    for (final listener in hub.listeners.toList(growable: false)) {
+  void _notifyAfterSend(ChatRuntimeAccountContext context) {
+    final hub = _realtimeHubs[context.account.accountId];
+    if (hub != null) unawaited(_notifyRealtimeHub(hub));
+  }
+
+  Future<void> _notifyRealtimeHub(_ChatRealtimeHub hub) {
+    if (hub.closed || hub.listeners.isEmpty) return Future<void>.value();
+    hub.noticeRequested = true;
+    return hub.notice ??= Future<void>.microtask(() async {
       try {
-        await listener.onNotice();
-      } catch (_) {
-        /* 已离页的订阅者不阻断其它页面。 / Subscribers who have left the page will not block other pages. */
+        while (hub.noticeRequested && !hub.closed) {
+          hub.noticeRequested = false;
+          await Future.wait([
+            for (final listener in hub.listeners.toList(growable: false))
+              Future<void>.sync(listener.onNotice).catchError((Object _) {}),
+          ]);
+        }
+      } finally {
+        hub.notice = null;
       }
-    }
+    });
   }
 
   Future<void> _notifyConnection(_ChatRealtimeHub hub, bool ready) async {
@@ -6228,7 +6388,7 @@ class ChatRuntime {
                 session.ensureOpen();
                 final batch = pendingAck.take(100).toList();
                 pendingAck.removeAll(batch);
-                await signalContext.transport.acknowledgeMailbox(batch);
+                await _acknowledgeMailbox(signalContext.transport, batch);
               }
             } catch (_) {
               // 原密文仍由邮箱持有，重连或推送恢复时会从本机持久收据重新确认。 / The original cidtext is still held by the mailbox, and it will be reconfirmed from the persistent receipt of the local machine when reconnecting or pushing for recovery.
@@ -6338,14 +6498,14 @@ class ChatRuntime {
       _ensureActive();
       session.ensureOpen();
 
-      Future<void> refreshMailboxFromCallback() async {
+      Future<void> refreshMailboxFromCallback({bool rerunIfBusy = true}) async {
         await session.runCallback(() async {
           try {
             await _drainMailbox(
               account,
               signalTransport,
               session: session,
-              acknowledgeLater: acknowledgeLater,
+              rerunIfBusy: rerunIfBusy,
             );
           } catch (_) {
             // 未 ACK 密文留在邮箱，下次唤醒或重连继续补拉。 / If the secret text is not ACK, it will remain in the mailbox. Next time you wake up or reconnect, continue to pull it.
@@ -6371,24 +6531,12 @@ class ChatRuntime {
       }
 
       stage = 'push';
-      var startingMailbox = true;
       final pushSubscription = push.wakes.listen((_) {
-        if (!startingMailbox) unawaited(refreshMailboxFromCallback());
+        unawaited(refreshMailboxFromCallback());
       });
       session.attachWakeSubscription(pushSubscription.cancel);
-      // 已就绪连接先交接出站，初次补拉仍消费原唤醒并复用账户单飞。 / If the connection is ready, hand over and outbound first, and the first replenishment will still consume the original wake-up and reuse the account alone.
-      unawaited(
-        session.runCallback(() async {
-          try {
-            await push.takePendingWake();
-          } catch (_) {
-            // 即使唤醒标记当前不可读，也仍可补收持久邮箱。 / Even if the wake-up mark is currently unreadable, the persistent mailbox can still be replenished.
-          } finally {
-            startingMailbox = false;
-          }
-          await refreshMailboxFromCallback();
-        }, ordered: false),
-      );
+      // 初次连接与通知点击复用账户单飞，补收到末页才移除本轮唤醒。
+      unawaited(refreshMailboxFromCallback(rerunIfBusy: false));
       if (!Platform.isAndroid) {
         final tokenSubscription = push.tokenChanges.listen(
           (_) => unawaited(refreshPushFromCallback()),
@@ -6437,12 +6585,12 @@ class ChatRuntime {
     ChatServiceTransport transport, {
     String? cursor,
     _ChatRealtimeSession? session,
-    void Function(Set<String>)? acknowledgeLater,
+    bool rerunIfBusy = false,
   }) {
     final key = account.accountId;
     final existing = _mailboxDrains[key];
     if (existing != null) {
-      _mailboxDrainRequested.add(key);
+      if (rerunIfBusy) _mailboxDrainRequested.add(key);
       return existing;
     }
     _mailboxRetryTimers.remove(key)?.cancel();
@@ -6451,78 +6599,118 @@ class ChatRuntime {
     late final Future<void> created;
     created =
         _runRuntimeOperation(() async {
+          final notices = await _pendingMailboxWakes();
           final started = DateTime.now();
           final cursors = <String>{if (cursor != null) cursor!};
-          if (cursor == null) {
-            _mailboxDrainRequested.remove(key);
-          }
-          for (var page = 0; page < 32; page++) {
-            await _requireMailboxCurrent(account, generation, epoch);
-            final batch = await transport.fetchMailbox(cursor: cursor);
-            final items = batch.messages;
-            if (batch.nextCursor != null && !cursors.add(batch.nextCursor!)) {
-              throw const ChatConnectionException('mailbox_cursor_no_progress');
-            }
-            cursor = batch.nextCursor;
-            await _requireMailboxCurrent(account, generation, epoch);
-            if (items.length > 100) {
-              throw StateError('聊天邮箱批量超过100条');
-            }
-            var acknowledged = 0;
-            if (items.isNotEmpty) {
-              Future<void> consume() async {
-                acknowledged = await _consumeMailboxBatch(
-                  account,
-                  transport,
-                  items,
-                  generation,
-                  epoch,
-                  acknowledgeLater: acknowledgeLater,
-                );
+          var incomplete = false;
+          Object? firstFailure;
+          try {
+            for (var page = 0; page < 32; page++) {
+              await _requireMailboxCurrent(account, generation, epoch);
+              final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+              for (final notice in notices) {
+                chatMessageTrace(notice, 'mailbox_fetch_start', 'ok',
+                    elapsedMicros: 0);
               }
+              final batch = await transport.fetchMailbox(cursor: cursor);
+              final items = batch.messages;
+              firstFailure ??= batch.blocked;
+              if (timer != null) {
+                for (final message in items) {
+                  chatMessageTrace(message.messageId, 'mailbox_fetch_end', 'ok',
+                      elapsedMicros: timer.elapsedMicroseconds);
+                }
+                for (final notice in notices) {
+                  chatMessageTrace(notice, 'mailbox_fetch_end', 'ok',
+                      elapsedMicros: timer.elapsedMicroseconds);
+                }
+              }
+              if (batch.nextCursor != null && !cursors.add(batch.nextCursor!)) {
+                throw const ChatConnectionException('mailbox_cursor_no_progress');
+              }
+              cursor = batch.nextCursor;
+              await _requireMailboxCurrent(account, generation, epoch);
+              if (items.length > 100) {
+                throw StateError('聊天邮箱批量超过100条');
+              }
+              var acknowledged = 0;
+              if (items.isNotEmpty) {
+                Future<void> consume() async {
+                  acknowledged = await _consumeMailboxBatch(
+                    account,
+                    transport,
+                    items,
+                    generation,
+                    epoch,
+                    onFailure: (error) => firstFailure ??= error,
+                  );
+                }
 
-              if (session == null) {
-                await consume();
-              } else {
-                await session.runCallback(consume);
+                if (session == null) {
+                  await consume();
+                } else {
+                  await session.runCallback(consume, ordered: false);
+                }
               }
-            }
-            if (cursor == null) {
-              if (items.isNotEmpty && acknowledged == 0) {
-                _mailboxDrainRequested.remove(key);
-                transport.lastRealtimeDiagnosticCode =
-                    'chat_mailbox_no_progress';
-                _scheduleMailboxRetry(
-                  account,
-                  transport,
-                  generation,
-                  epoch,
-                  noProgress: true,
-                );
-              } else if (_mailboxDrainRequested.remove(key)) {
-                cursors.clear();
-                continue;
-              } else {
+              incomplete |= batch.blocked != null || acknowledged != items.length;
+              if (cursor == null) {
+                if (incomplete) {
+                  _mailboxDrainRequested.remove(key);
+                  if (firstFailure case final failure?) {
+                    for (final notice in notices) {
+                      await _rememberWakeError(notice, 'mailbox_consume', failure);
+                    }
+                  }
+                  if (acknowledged == 0) {
+                    transport.lastRealtimeDiagnosticCode = 'chat_mailbox_no_progress';
+                  }
+                  _scheduleMailboxRetry(
+                    account,
+                    transport,
+                    generation,
+                    epoch,
+                    noProgress: true,
+                  );
+                  return;
+                }
+                await _finishMailboxWakes(notices);
+                if (_mailboxDrainRequested.remove(key)) {
+                  notices
+                    ..clear()
+                    ..addAll(await _pendingMailboxWakes());
+                  if (notices.isNotEmpty) {
+                    cursors.clear();
+                    continue;
+                  }
+                }
+                _mailboxRetryAttempts.remove(key);
+                return;
+              }
+              if (acknowledged > 0) {
                 _mailboxRetryAttempts.remove(key);
               }
-              return;
+              if (DateTime.now().difference(started) >=
+                  const Duration(seconds: 15)) {
+                break;
+              }
             }
-            if (acknowledged > 0) {
-              _mailboxRetryAttempts.remove(key);
+            _scheduleMailboxRetry(
+              account,
+              transport,
+              generation,
+              epoch,
+              noProgress: false,
+              cursor: incomplete ? null : cursor,
+            );
+          } catch (error) {
+            for (final notice in notices) {
+              await _rememberWakeError(notice, 'mailbox_drain', firstFailure ?? error);
+              chatMessageTrace(notice, 'mailbox_drain', chatDiagnosticCode(error));
             }
-            if (DateTime.now().difference(started) >=
-                const Duration(seconds: 15)) {
-              break;
-            }
+            _scheduleMailboxRetry(account, transport, generation, epoch,
+                noProgress: true);
+            rethrow;
           }
-          _scheduleMailboxRetry(
-            account,
-            transport,
-            generation,
-            epoch,
-            noProgress: false,
-            cursor: cursor,
-          );
         }).whenComplete(() {
           if (identical(_mailboxDrains[key], created)) {
             _mailboxDrains.remove(key);
@@ -6530,6 +6718,33 @@ class ChatRuntime {
         });
     _mailboxDrains[key] = created;
     return created;
+  }
+
+  Future<Set<String>> _pendingMailboxWakes() async {
+    try {
+      return await push.pendingWakes();
+    } catch (error) {
+      AppLog.d('[ChatPush] stage=wake_read code=${chatDiagnosticCode(error)}');
+      return {};
+    }
+  }
+
+  Future<void> _rememberWakeError(String id, String stage, Object error) async {
+    try {
+      await ChatPushService.rememberWakeError(id, stage, chatDiagnosticCode(error));
+    } catch (_) {
+      // 诊断写入失败不盖过本次业务首错。
+    }
+  }
+
+  Future<void> _finishMailboxWakes(Set<String> notices) async {
+    try {
+      await push.finishWakes(notices);
+    } catch (error) {
+      for (final notice in notices) {
+        chatMessageTrace(notice, 'wake_clear', chatDiagnosticCode(error));
+      }
+    }
   }
 
   void _scheduleMailboxRetry(
@@ -6582,6 +6797,7 @@ class ChatRuntime {
     int epoch, {
     void Function()? waitingForGroup,
     void Function(Set<String>)? acknowledgeLater,
+    void Function(Object)? onFailure,
   }) async {
     final acknowledgedMessageIds = <String>{};
     for (final item in items) {
@@ -6594,24 +6810,42 @@ class ChatRuntime {
           generation,
           epoch,
           waitingForGroup,
+          onFailure,
         ),
       );
-    }
-    final hub = _realtimeHubs[account.accountId];
-    if (acknowledgedMessageIds.isNotEmpty && hub != null) {
-      await _notifyRealtimeHub(hub);
     }
     // 一批只发一次 ACK；单条失败不阻断同批其它密文，且失败条目不进入删除集合。 / A batch only sends ACK once; a single failure does not block other ciphertexts of the same batch, and the failed entry does not enter the deletion collection.
     await _requireMailboxCurrent(account, generation, epoch);
     if (acknowledgedMessageIds.isNotEmpty) {
       if (acknowledgeLater == null) {
-        await transport.acknowledgeMailbox(acknowledgedMessageIds.toList());
+        await _acknowledgeMailbox(transport, acknowledgedMessageIds.toList());
         await _requireMailboxCurrent(account, generation, epoch);
       } else {
         acknowledgeLater(acknowledgedMessageIds);
       }
     }
-    return acknowledgedMessageIds.length;
+    return items.where((item) => acknowledgedMessageIds.contains(item.messageId)).length;
+  }
+
+  Future<void> _acknowledgeMailbox(
+    ChatServiceTransport transport,
+    List<String> ids,
+  ) async {
+    final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+    var code = 'ok';
+    try {
+      await transport.acknowledgeMailbox(ids);
+    } catch (error) {
+      code = chatDiagnosticCode(error);
+      rethrow;
+    } finally {
+      if (timer != null) {
+        for (final id in ids) {
+          chatMessageTrace(id, 'mailbox_ack', code,
+              elapsedMicros: timer.elapsedMicroseconds);
+        }
+      }
+    }
   }
 
   Future<void> _requireMailboxCurrent(
@@ -6632,6 +6866,7 @@ class ChatRuntime {
     int generation,
     int epoch,
     void Function()? waitingForGroup,
+    void Function(Object)? onFailure,
   ) {
     final receiptKey = '${account.accountId}|${item.messageId}';
     return _inboundMessageGate.run(receiptKey, () async {
@@ -6649,6 +6884,12 @@ class ChatRuntime {
         );
         if (processed.waitingForGroup) waitingForGroup?.call();
         final accepted = processed.ids;
+        if (processed.waitingForGroup && !accepted.contains(item.messageId)) {
+          const error = ChatConnectionException('group_pending');
+          onFailure?.call(error);
+          chatMessageTrace(item.messageId, 'inbound_wait', error.code);
+          return const [];
+        }
         if (!accepted.contains(item.messageId)) {
           throw StateError('聊天密文尚无本机精确持久收据');
         }
@@ -6659,13 +6900,17 @@ class ChatRuntime {
         while (_mailboxMessageReceipts.length > 4000) {
           _mailboxMessageReceipts.remove(_mailboxMessageReceipts.first);
         }
+        final hub = _realtimeHubs[account.accountId];
+        if (hub != null) await _notifyRealtimeHub(hub);
         _scheduleOutgoingRetry(account, item.senderUserId);
         return accepted;
       } catch (error) {
         _mailboxMessageReceipts.remove(receiptKey);
+        onFailure?.call(error);
         // ACK 的唯一条件是密文已经成功验密并写入本机。格式、身份、OpenMLS、附件或 / The only condition for ACK is that the cidtext has been successfully verified and written to the local machine. Format, identity, OpenMLS, attachment or
         // ChatIsar 任一失败都保留服务端副本到后续重试/七天 TTL；禁止永久丢消息。 / On any ChatIsar failure, retain the server copy for a later retry or until its seven-day TTL expires; never permanently lose the message.
         final code = chatDiagnosticCode(error);
+        chatMessageTrace(item.messageId, 'inbound_consume', code);
         if (transport.lastRealtimeDiagnosticCode != code) {
           final stage = error is MlsException
               ? error.diagnosticOperation
@@ -7106,6 +7351,13 @@ class ChatRuntime {
     ChatContent content, {
     String? messageId,
   }) {
+    if (messageId != null && AppLog.diagnosticsEnabled) {
+      AppLog.recordChatTiming(
+        DateTime.now().millisecondsSinceEpoch,
+        stage: 'inbound_stored',
+        reference: crypto_hash.sha256.convert(utf8.encode(messageId)).toString().substring(0, 12),
+      );
+    }
     if (!content.isMedia || (content.attachmentId ?? '').isEmpty) {
       return;
     }
@@ -8130,7 +8382,7 @@ String chatUserErrorMessage(
   if (error is SquareApiException) {
     return switch (error.errorCode) {
       'cid_not_bound' => '公民身份同步失败，请重试',
-      'identity_unregistered' => '当前默认账户尚未注册身份CID号，无法使用聊天',
+      'identity_unregistered' => '当前默认账户尚未注册CID，无法使用聊天',
       'device_not_registered' ||
       'chat_device_not_registered' ||
       'invalid_mls_signature' ||

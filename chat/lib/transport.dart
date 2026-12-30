@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
-import 'package:citizen_chat/message.dart' show ChatAttachmentSidecar;
+import 'package:citizen_chat/message.dart' show ChatAttachmentSidecar, chatMessageTrace;
 import 'package:citizen_chat/mls.dart';
 import 'package:citizen_chat/runtime.dart';
 import 'package:citizen_chat/store.dart';
@@ -174,6 +174,12 @@ abstract interface class ChatMailboxMessage {
   int get createdAtMillis;
 }
 
+typedef ChatMailboxPage = ({
+  List<ChatMailboxMessage> messages,
+  String? nextCursor,
+  ChatConnectionException? blocked,
+});
+
 sealed class ChatServiceEvent {
   const ChatServiceEvent();
 }
@@ -253,8 +259,7 @@ abstract interface class ChatServiceTransport
   Future<({List<int> groupId, List<MlsKeyPackage> packages})>
   resolveGroupWithKeys(String conversationId, String peer);
   Future<void> submitCommit(frame_protocol.SubmitCommit commit);
-  Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
-  fetchMailbox({String? cursor});
+  Future<ChatMailboxPage> fetchMailbox({String? cursor});
   Future<void> acknowledgeMailbox(List<String> messageIds);
 
   Future<Future<void> Function()> connectRealtime({
@@ -483,6 +488,7 @@ final class _PendingCommand<T> {
     required this.accept,
     required this.decode,
     required this.background,
+    this.messageId,
   });
 
   final Uint8List bytes;
@@ -490,6 +496,7 @@ final class _PendingCommand<T> {
   final bool Function(frame_protocol.ChatFrame frame) accept;
   final T Function(frame_protocol.ChatFrame frame) decode;
   final bool background;
+  final String? messageId;
   final Completer<T> completer = Completer<T>();
   Timer? deadline;
   bool sent = false;
@@ -741,6 +748,7 @@ final class ChatConnection
             _disconnectSafely('realtime_frame_direction_invalid');
             return;
           }
+          chatMessageTrace(value.message.messageId, 'frame_received', 'ok');
           try {
             unawaited(
               _hydrateMailboxMessage(value.message)
@@ -849,6 +857,9 @@ final class ChatConnection
       accept: accept,
       decode: decode,
       background: background,
+      messageId: frame.hasSendMessage() && AppLog.diagnosticsEnabled
+          ? frame.sendMessage.message.messageId
+          : null,
     );
     final command = pending as _PendingCommand<Object?>;
     // 当前命令仍独占响应；用户命令只越过尚未取得队头的补收与 ACK。 / The current command still responds exclusively; the user's command only crosses the replenishment and ACK that has not yet been obtained.
@@ -900,6 +911,9 @@ final class ChatConnection
       command.resource?.sent();
       sending = true;
       _socket!.add(bytes);
+      if (command.messageId case final messageId?) {
+        chatMessageTrace(messageId, 'frame_sent', 'ok');
+      }
       if (_commands.isNotEmpty && identical(_commands.first, command)) {
         command.deadline = Timer(_responseDeadline, () {
           if (_commands.isNotEmpty && identical(_commands.first, command)) {
@@ -1236,8 +1250,7 @@ final class ChatConnection
   }
 
   @override
-  Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
-  fetchMailbox({String? cursor}) async {
+  Future<ChatMailboxPage> fetchMailbox({String? cursor}) async {
     final page = await _command<frame_protocol.MessageBatch>(
       frame: frame_protocol.ChatFrame()
         ..syncMessages = (frame_protocol.SyncMessages()
@@ -1265,13 +1278,18 @@ final class ChatConnection
     for (final message in page.messages) {
       try {
         messages.add(await _hydrateMailboxMessage(message));
-      } on ChatConnectionException {
+      } on ChatConnectionException catch (error) {
         if (message.deliveries.length != 1 || !message.deliveries.single.hasGroupWire()) rethrow;
         // 未补齐的握手仍在服务端邮箱，不能把游标推进到它后面。
-        return (messages: messages, nextCursor: null);
+        chatMessageTrace(message.messageId, 'mailbox_group_wire', error.code);
+        return (messages: messages, nextCursor: null, blocked: error);
       }
     }
-    return (messages: messages, nextCursor: page.nextCursor.isEmpty ? null : page.nextCursor);
+    return (
+      messages: messages,
+      nextCursor: page.nextCursor.isEmpty ? null : page.nextCursor,
+      blocked: null,
+    );
   }
 
   Future<_MailboxMessage> _hydrateMailboxMessage(frame_protocol.EncryptedMessage message) async {
@@ -1797,9 +1815,10 @@ final class ChatConnection
   }
 }
 
-const _wakePendingKey = 'chat.push.wake_pending';
+const _wakePrefix = 'chat.push.wake.';
+const _wakeErrorPrefix = '${_wakePrefix}error.';
 
-/// 将平台的无内容推送转换为聊天唤醒，消费后台标记后由聊天运行时补拉。 / Convert content-free platform pushes into chat wakes and let the chat runtime sync after consuming the background flag.
+/// 按原通知保留无内容唤醒，邮箱补拉完成后只移除本轮覆盖的通知。
 class ChatPushService {
   ChatPushService({
     AppPushService? appPushService,
@@ -1843,21 +1862,71 @@ class ChatPushService {
         _noticeId.hasMatch(noticeId);
   }
 
-  static Future<void> storeWake() async {
+  static Future<void> storeWake(String noticeId) async {
+    if (!_noticeId.hasMatch(noticeId)) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_wakePendingKey, true);
+    if (!await prefs.setInt(
+      '$_wakePrefix$noticeId',
+      DateTime.now().millisecondsSinceEpoch,
+    )) {
+      throw const ChatConnectionException('chat_wake_store_failed');
+    }
   }
 
-  Future<bool> takePendingWake() async {
+  Future<Set<String>> pendingWakes() async {
     final prefs = await SharedPreferences.getInstance();
-    final pending = prefs.getBool(_wakePendingKey) ?? false;
-    await prefs.remove(_wakePendingKey);
+    await prefs.reload();
+    final cutoff = DateTime.now().subtract(chatMessageRetention)
+        .millisecondsSinceEpoch;
+    final pending = <String>{}, expired = <String>{};
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_wakePrefix)) continue;
+      final id = key.substring(_wakePrefix.length);
+      if (!_noticeId.hasMatch(id)) continue;
+      final recordedAt = prefs.get(key);
+      (recordedAt is int && recordedAt >= cutoff ? pending : expired).add(id);
+    }
+    await finishWakes(expired);
     return pending;
   }
 
-  void _handleMessage(Map<String, dynamic> data) {
+  static Future<void> rememberWakeError(
+    String id,
+    String stage,
+    String code,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey('$_wakePrefix$id') ||
+        prefs.containsKey('$_wakeErrorPrefix$id')) return;
+    final safeCode = RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(code)
+        ? code : 'operation_failed';
+    await prefs.setString('$_wakeErrorPrefix$id', '$stage/$safeCode');
+  }
+
+  Future<void> finishWakes(Set<String> notices) async {
+    if (notices.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    for (final id in notices) {
+      final first = prefs.getString('$_wakeErrorPrefix$id');
+      if (!await prefs.remove('$_wakePrefix$id')) {
+        throw const ChatConnectionException('chat_wake_clear_failed');
+      }
+      if (first != null) {
+        chatMessageTrace(id, 'wake_first_error', first.split('/').last);
+        await prefs.remove('$_wakeErrorPrefix$id');
+      }
+    }
+  }
+
+  Future<void> _handleMessage(Map<String, dynamic> data) async {
     if (!isWakeData(data)) return;
-    _wakeController.add(const ChatPushWake());
+    final id = data['notice_id'] as String;
+    try {
+      await storeWake(id);
+    } catch (error) {
+      chatMessageTrace(id, 'wake_store', chatDiagnosticCode(error));
+    }
+    if (!_wakeController.isClosed) _wakeController.add(const ChatPushWake());
   }
 
   Future<void> dispose() async {
@@ -1872,14 +1941,15 @@ class ChatPushService {
 @pragma('vm:entry-point')
 Future<void> chatRuntimeBackgroundHandler(RemoteMessage message) async {
   if (!ChatPushService.isWakeData(message.data)) return;
+  final id = message.data['notice_id'] as String;
   try {
     await ChatRuntime.runStartupPreflight<void>(
       operation: () async {
         await ensureAppFirebaseReady();
-        await ChatPushService.storeWake();
+        await ChatPushService.storeWake(id);
       },
     );
   } catch (error) {
-    AppLog.d('chat background mailbox wake deferred: $error');
+    chatMessageTrace(id, 'wake_background', chatDiagnosticCode(error));
   }
 }

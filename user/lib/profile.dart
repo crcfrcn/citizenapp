@@ -2813,11 +2813,7 @@ class _FollowsListPageState extends State<FollowsListPage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              formatIdentityCidText(entry.peerCid),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            subtitle: Text(entry.peerCid),
             trailing: Icon(
               Icons.chevron_right,
               size: AppLayout.scaled(context, 20),
@@ -2922,7 +2918,13 @@ class UserProfilePage extends StatefulWidget {
     }
   }
 
+  static const _membershipAccessMessage = '查看他人主页需要有效会员';
+
   static String _accessMessage(Object error) => switch (error) {
+    SquareApiException(
+      statusCode: 403,
+      errorCode: 'profile_membergate_required',
+    ) => _membershipAccessMessage,
     SquareApiException(
       statusCode: 403,
       errorCode: 'profile_private' ||
@@ -2934,6 +2936,12 @@ class UserProfilePage extends StatefulWidget {
       '用户主页暂不可用',
     _ => '内容加载失败，请下拉刷新',
   };
+
+  static void _logAccessFailure(Object error) {
+    if (error case SquareApiException(statusCode: 403, :final errorCode)) {
+      AppLog.failure(stage: 'profile_access', statusCode: 403, code: errorCode);
+    }
+  }
 
   static bool _privacyDenied(Object error) =>
       error is SquareApiException &&
@@ -3277,6 +3285,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
       ]);
     } on Object catch (error, stackTrace) {
       if (!current()) return;
+      UserProfilePage._logAccessFailure(error);
       if (UserProfilePage._privacyDenied(error)) {
         _denyAccess(error);
         return;
@@ -3313,8 +3322,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   String _profileFailureMessage(Object error) {
     if (error is SquareApiException) {
-      if (error.errorCode == 'profile_membergate_required') {
-        return '非会员禁止访问用户主页';
+      if (error.statusCode == 403 &&
+          error.errorCode == 'profile_membergate_required') {
+        return UserProfilePage._accessMessage(error);
       }
       if (error.statusCode == 404) return '该用户不存在';
       if (error.statusCode == 401) return '会话已失效，请下拉重试';
@@ -3635,6 +3645,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
       }
     } catch (error) {
       if (mounted) {
+        UserProfilePage._logAccessFailure(error);
         if (UserProfilePage._privacyDenied(error)) {
           _denyAccess(error);
           return;
@@ -4245,6 +4256,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
         ProfileCategoryTabs.height +
         ProfileHeaderCard.requiredHeight(
           context,
+          cidNumber: _cidNumber,
           profileBio: profile?.profileBio ?? '',
         );
     return DefaultTabController(
@@ -4392,7 +4404,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
 // 展示头图、头像、身份、昵称、签名及统计和主页动作。 / Display the head picture, avatar, identity, nickname, signature and statistics and homepage actions.
 
 /// 推特式资料卡：头图下方白底，圆角方形头像跨压头图下缘 + 认证勾 + / Twitter-style information card: white background under the header, rounded square avatar across the lower edge of the header + authentication check +
-/// 展示名/身份CID号/签名/计数 + 右上三图标。 / Display name/identity CID number/signature/count + three icons in the upper right corner.
+/// 展示名/CID/签名/计数 + 右上三图标。 / Display name/identity CID number/signature/count + three icons in the upper right corner.
 ///
 /// 头像用 [Positioned] 上移半个身位跨到头图上；文字为深色（落在白底）； / The avatar uses [Positioned] to move up half of the body to the head picture; the text is dark (falling on a white background);
 /// 数据来自已加载的 [profile]（可空 → 占位）。 / The data comes from the loaded [profile] (empty → placening).
@@ -4463,6 +4475,7 @@ class ProfileHeaderCard extends StatelessWidget {
   /// 均固定，个性签名按完整文字的实际行数计算高度。 / They are all fixed, and the height of the personalized signature is calculated according to the actual number of lines of the complete text.
   static double requiredHeight(
     BuildContext context, {
+    required String cidNumber,
     required String profileBio,
   }) {
     final textScaler = MediaQuery.textScalerOf(context);
@@ -4521,7 +4534,12 @@ class ProfileHeaderCard extends StatelessWidget {
         8 +
         textHeight('昵称', nameStyle) +
         3 +
-        textHeight('身份CID号', cidStyle) +
+        textHeight(
+          _IdentityDetails.label(context, cidNumber),
+          cidStyle,
+          maxLines: null,
+          maxWidth: MediaQuery.sizeOf(context).width - 32,
+        ) +
         bioHeight +
         12 +
         textHeight('0 关注者', statStyle, rich: true) +
@@ -4659,15 +4677,18 @@ class _IdentityDetails extends StatelessWidget {
 
   final String cidNumber;
 
+  static String label(BuildContext context, String value) {
+    final cid = value.trim();
+    final language = Language.of(context);
+    return cid.isEmpty
+        ? language.cidUnavailable
+        : language.uiIdentityCidNumber(cid);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cid = formatIdentityCidText(cidNumber.trim());
     return Text(
-      cid.isEmpty
-          ? Language.of(context).cidUnavailable
-          : Language.of(context).uiIdentityCidNumber((cid).toString()),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      label(context, cidNumber),
       style: TextStyle(
         color: AppTheme.textTertiary,
         fontSize: AppLayout.scaled(context, 12),
@@ -5643,7 +5664,7 @@ class UserQrPage extends StatelessWidget {
     headline: displayName,
     qrData: document.canonicalText,
     fields: [
-      (label: '身份CID号', value: document.cidNumber!),
+      (label: 'CID', value: document.cidNumber!),
       (label: '链ID', value: document.chainId!),
       (label: '创世哈希', value: document.genesisHash!),
     ],
@@ -5654,7 +5675,7 @@ class UserQrPage extends StatelessWidget {
 
 mixin _ProfileApi on _UserTransport {
   /// 一次解析私有资料图片键，取得门禁 URL、媒体用途和内容哈希。 / One-time analysis of private data picture keys to obtain access control URL, media use and content hash.
-  /// 广场帖子媒体由 Worker 返回受公民号及会员门禁保护的 HTTPS 绝对地址，不经过本方法。 / The square post media returns the HTTPS absolute address protected by the citizen number and member access control by the Worker without going through this method.
+  /// 广场帖子媒体由 Worker 返回受CID及会员门禁保护的 HTTPS 绝对地址，不经过本方法。 / The square post media returns the HTTPS absolute address protected by the citizen number and member access control by the Worker without going through this method.
   @override
   ({String url, String kind, String hash}) resolveProfileMedia(
     String objectKey,

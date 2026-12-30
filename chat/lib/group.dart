@@ -126,7 +126,9 @@ class _ChatCreatePageState extends State<ChatCreatePage> {
         Navigator.of(context).pop<ChatCreateResult>((
           targetId: contact.cidNumber,
           title: contact.contactRemark.isEmpty
-              ? _shortCreateContact(contact.cidNumber)
+              ? ProfilePresentation.forIdentityKey(
+                  contact.cidNumber,
+                ).fallbackName
               : contact.contactRemark,
           isGroup: false,
           owner: owner,
@@ -195,11 +197,6 @@ class _ChatCreatePageState extends State<ChatCreatePage> {
       error: _error,
     );
   }
-}
-
-String _shortCreateContact(String address) {
-  if (address.length <= 14) return address;
-  return '${address.substring(0, 8)}…${address.substring(address.length - 6)}';
 }
 
 // 展示群成员和管理操作，并提供共用联系人选择界面。 / Display group members and management operations, and provide a shared contact selection interface.
@@ -337,9 +334,11 @@ class _GroupManagePageState extends State<GroupManagePage> {
             ChatSelectableUser(
               userId: contact.cidNumber,
               displayName: contact.contactRemark.isEmpty
-                  ? _shortManageContact(contact.cidNumber)
+                  ? ProfilePresentation.forIdentityKey(
+                      contact.cidNumber,
+                    ).fallbackName
                   : contact.contactRemark,
-              subtitle: _shortManageContact(contact.cidNumber),
+              subtitle: contact.cidNumber,
             ),
       ],
     );
@@ -355,7 +354,7 @@ class _GroupManagePageState extends State<GroupManagePage> {
           for (final member in group.roster)
             ChatGroupMemberItem(
               userId: member.userId,
-              displayName: _shortManageContact(member.userId),
+              displayName: member.userId,
               isAdmin: member.isAdmin,
               canRemove:
                   _isAdmin &&
@@ -382,13 +381,6 @@ class _GroupManagePageState extends State<GroupManagePage> {
       error: _error,
     );
   }
-}
-
-String _shortManageContact(String address) {
-  final cid = formatIdentityCidText(address);
-  if (cid != address) return cid;
-  if (address.length <= 14) return address;
-  return '${address.substring(0, 8)}…${address.substring(address.length - 6)}';
 }
 
 class ChatSelectableUser {

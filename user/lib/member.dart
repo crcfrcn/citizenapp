@@ -3352,7 +3352,7 @@ class _LoadFailureBanner extends StatelessWidget {
           SizedBox(width: AppLayout.scaled(context, 8)),
           Expanded(
             child: Text(
-              identityCidUiText(message),
+              personalCidUiText(message),
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 13),
                 color: AppTheme.textSecondary,
@@ -3563,7 +3563,7 @@ class MembershipDetailPage extends StatelessWidget {
             _row('媒体下载流量', benefits.downloads),
             _row('聊天附件上传流量', benefits.uploads),
             _row('附件新建额度', benefits.begins),
-            _row('重置规则', '同一身份CID号跨设备累计，UTC 零点重置'),
+            _row('重置规则', '同一CID跨设备累计，UTC 零点重置'),
           ]),
           SizedBox(height: AppLayout.scaled(context, 12)),
           _section(tierColor, Icons.info_outline, '计量说明', [

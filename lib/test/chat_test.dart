@@ -134,6 +134,38 @@ void main() {
     await tester.pump();
     security.revision.dispose();
   });
+
+  for (final cold in [true, false]) {
+    testWidgets('聊天通知${cold ? '冷' : '热'}启动复用同一次唤醒', (tester) async {
+      final opens = StreamController<Map<String, dynamic>>();
+      addTearDown(opens.close);
+      final root = _FakeRuntime(address: testMlsAccountId);
+      final gate = Completer<void>();
+      root.wake = () => gate.future;
+      final data = {'event': 'chat_wake', 'notice_id': 'a' * 64};
+      await tester.pumpWidget(TestLanguageApp(home: AppShell(
+        openedPushData: opens.stream,
+        initialPushDataLoader: () async => cold ? data : null,
+        chatRuntimeFactory: () => root,
+        tabBuilder: (_, _) => const Text('已显示本机消息'),
+      )));
+      await tester.pump();
+      if (!cold) opens.add(data);
+      opens.add(data);
+      opens.add(data);
+      opens.add({'event': 'chat_wake', 'notice_id': 'invalid'});
+      await tester.pump();
+      expect(find.text('已显示本机消息'), findsOneWidget);
+      expect(root.wakeCount, 1);
+      expect(root.lastNotice, data['notice_id']);
+      gate.complete();
+      await tester.pump();
+      opens.add(data);
+      await tester.pump();
+      expect(root.wakeCount, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   test('链上绑定/设备故障不提示再次注册或真人验证', () {
     for (final code in ['cid_not_bound', 'device_not_registered']) {
       final message = chatUserErrorMessage(
@@ -2534,6 +2566,16 @@ class _FakeRuntime extends ChatRuntime {
   final Future<void> Function()? afterDeleteCleanup;
   final Completer<void>? realtimeReady;
   int syncCount = 0;
+  int wakeCount = 0;
+  String? lastNotice;
+  Future<void> Function()? wake;
+
+  @override
+  Future<void> handleWake({String? noticeId}) async {
+    wakeCount++;
+    lastNotice = noticeId;
+    await wake?.call();
+  }
   int realtimeStartCount = 0;
   int realtimeStopCount = 0;
   final List<({String? recipientUserId, String? conversationId})> retryScopes =

@@ -19,7 +19,6 @@ import 'package:citizen_storage/user.dart'
     as app_store
     show Catalog, Entity, Province, Region, Version;
 import 'package:citizen_storage/user.dart' as user_store show Follow;
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart' show CitizenBlockRef, CitizenNetwork;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
@@ -1458,7 +1457,7 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
           ),
           subtitle: Text(
             Language.of(context).uiIdentityCidNumber1781(
-              (formatIdentityCidText(inst.cidNumber)).toString(),
+              inst.cidNumber,
             ),
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 12.5),

@@ -28,6 +28,8 @@ class UserContact {
     required this.chainId,
     required this.genesisHash,
     this.deleted = false,
+    this.displayName,
+    this.profileAt,
   });
 
   final String cidNumber;
@@ -36,6 +38,8 @@ class UserContact {
   final String contactRemark;
   final int changeVersion;
   final bool deleted;
+  final String? displayName;
+  final int? profileAt;
 
   ServiceUserIdentity get userIdentity => ServiceUserIdentity(
     cidNumber: cidNumber,
@@ -202,7 +206,7 @@ class UserContactService {
     if (identity == null || !identity.isRegistered) {
       throw SquareApiException(
         identity?.isUnregistered == true
-            ? '当前账户尚未注册公民号'
+            ? '当前账户尚未注册CID'
             : '身份信息暂不可用，请在身份页刷新后重试',
         errorCode: identity?.isUnregistered == true
             ? 'identity_unregistered'
@@ -309,6 +313,8 @@ class UserContactService {
     contactRemark: row.contactRemark,
     changeVersion: row.changeVersion,
     deleted: row.deleted,
+    displayName: row.displayName,
+    profileAt: row.profileAt,
   );
   Future<List<UserContact>> _contacts(_Owner owner) async {
     final result = (await _rows(
@@ -352,6 +358,37 @@ class UserContactService {
   }
 
   Future<List<UserContact>> getContacts() async => _contacts(await _owner());
+
+  /// 公共名片只更新当前属主下已存在的同一完整联系人。
+  Future<UserContact?> saveContactCard(
+    UserContact contact,
+    CitizenProfile profile, {
+    required IdentityBinding binding,
+    required bool Function() isCurrent,
+  }) async {
+    if (profile.userIdentity != contact.userIdentity || profile.profileAt < 0) {
+      return null;
+    }
+    final owner = await _owner();
+    if (!isCurrent() ||
+        owner.identity != binding.userIdentity ||
+        owner.accountId != binding.accountId) {
+      return null;
+    }
+    return _write(owner, (db) async {
+      final row = await _findRow(db, owner, contact.key);
+      if (row == null || row.deleted || _authorizedDelete(row) || !isCurrent()) {
+        return null;
+      }
+      final before = row.profileAt;
+      if (before == null || profile.profileAt > before) {
+        row.displayName = profile.displayName;
+        row.profileAt = profile.profileAt;
+        await db.collection<store.Contact>().put(row);
+      }
+      return _view(row);
+    });
+  }
   Future<ContactSyncState> readSyncState() async {
     final rows = await _rows(await _owner());
     if (syncState.value.retryByPull ||
@@ -416,6 +453,10 @@ class UserContactService {
     row.genesisHash = contact.genesisHash;
     row.contactRemark = contact.contactRemark;
     row.deleted = contact.deleted;
+    if (row.deleted) {
+      row.displayName = null;
+      row.profileAt = null;
+    }
     row.pendingAction = '';
     row.deleteBatch = '';
   }
@@ -1003,7 +1044,7 @@ class UserContactService {
 
   static String requireCidNumber(String value) {
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(value)) {
-      throw const FormatException('公民号无效');
+      throw const FormatException('CID无效');
     }
     return value;
   }
@@ -1419,7 +1460,26 @@ class _ContactBookPageState extends State<ContactBookPage> {
             );
             if (!current()) return;
             if (result != null) {
-              _profiles[key] = result.profile.profile;
+              final profile = result.profile.profile;
+              final saved = await _service.saveContactCard(
+                contact,
+                profile,
+                binding: binding,
+                isCurrent: current,
+              );
+              if (!current()) return;
+              if (saved == null) continue;
+              setState(() {
+                _contacts = [
+                  for (final row in _contacts)
+                    if (row.key == key) saved else row,
+                ];
+              });
+              if (profile.profileAt < (saved.profileAt ?? 0)) continue;
+              final existing = _profiles[key];
+              if (existing == null || profile.profileAt >= existing.profileAt) {
+                _profiles[key] = profile;
+              }
               _resolvedProfileKeys.add(key);
               try {
                 final media = await _profileMediaCache.read(
@@ -1597,7 +1657,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
     if (_inLocalRegistry(contact)) return true;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('当前服务不能按公民号打开这位联系人')));
+    ).showSnackBar(const SnackBar(content: Text('当前服务不能按CID打开这位联系人')));
     return false;
   }
 
@@ -1719,10 +1779,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
 
   Future<void> _message(UserContact contact) async {
     if (!_requireLocalRegistry(contact)) return;
-    final profile = _profileOf(contact);
-    final title = ProfilePresentation.forIdentityKey(
-      contact.cidNumber,
-    ).resolveDisplayName(publicName: profile?.displayName);
+    final title = _contactDisplayName(contact);
     final opener =
         widget.directChatOpener ??
         (context, {required peerUserId, required title}) => context
@@ -1758,7 +1815,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
                       return CheckboxListTile(
                         value: selected.contains(item.key),
                         title: Text(_contactDisplayName(item)),
-                        subtitle: Text(formatIdentityCidText(item.cidNumber)),
+                        subtitle: Text(item.cidNumber),
                         onChanged: (value) => update(() {
                           if (value == true) {
                             selected.add(item.key);
@@ -1860,11 +1917,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
         _contacts
             .where((contact) {
               if (query.isEmpty) return true;
-              final profile = _profileOf(contact);
-              final publicName =
-                  ProfilePresentation.forIdentityKey(contact.cidNumber)
-                      .resolveDisplayName(publicName: profile?.displayName)
-                      .toLowerCase();
+              final publicName = _contactDisplayName(contact).toLowerCase();
               return contact.contactRemark.toLowerCase().contains(query) ||
                   contact.cidNumber.toLowerCase().contains(query) ||
                   publicName.contains(query);
@@ -1973,6 +2026,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
             for (final contact in visible) ...[
               _ContactCard(
                 contact: contact,
+                publicName: _contactDisplayName(contact),
                 badgeUserContext: _currentUserContext,
                 profile: _profileOf(contact),
                 profileResolved: _resolvedProfileKeys.contains(contact.key),
@@ -2001,15 +2055,23 @@ class _ContactBookPageState extends State<ContactBookPage> {
 
   String _contactDisplayName(UserContact contact) {
     final profile = _profileOf(contact);
+    final version = contact.profileAt;
+    final name = version != null &&
+            (profile == null ||
+                profile.userIdentity != contact.userIdentity ||
+                version >= profile.profileAt)
+        ? contact.displayName
+        : profile?.displayName;
     return ProfilePresentation.forIdentityKey(
       contact.cidNumber,
-    ).resolveDisplayName(publicName: profile?.displayName);
+    ).resolveDisplayName(publicName: name);
   }
 }
 
 class _ContactCard extends StatelessWidget {
   const _ContactCard({
     required this.contact,
+    required this.publicName,
     required this.badgeUserContext,
     required this.profile,
     required this.profileResolved,
@@ -2025,6 +2087,7 @@ class _ContactCard extends StatelessWidget {
   });
 
   final UserContact contact;
+  final String publicName;
   final CurrentUserContext badgeUserContext;
   final CitizenProfile? profile;
   final bool profileResolved;
@@ -2041,9 +2104,6 @@ class _ContactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final publicName = ProfilePresentation.forIdentityKey(
-      contact.cidNumber,
-    ).resolveDisplayName(publicName: profile?.displayName);
     final remark = contact.contactRemark;
     final baselineHeight = AppLayout.scaled(context, 70).roundToDouble();
     // 两种列表预留同样三行空间；放大文字时统一增高，避免截断资料。 / The two lists reserve the same three-line space; when enlarging the text, the height is uniformly increased to avoid truncation of data.
@@ -2155,10 +2215,8 @@ class _ContactCard extends StatelessWidget {
                       SizedBox(height: AppLayout.scaled(context, 3)),
                       Text(
                         Language.of(context).uiIdentityCidNumber(
-                          (formatIdentityCidText(contact.cidNumber)).toString(),
+                          contact.cidNumber,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: AppTheme.textTertiary,
                           fontSize: AppLayout.scaled(context, 12),

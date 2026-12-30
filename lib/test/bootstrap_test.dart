@@ -321,9 +321,9 @@ void main() {
     expect(openedContactMode, ContactPickMode.pickForTransfer);
     const cid = 'CN220-CTZN2-100000002-2026';
     Navigator.of(tester.element(find.text('通讯录测试页'))).pop(cid);
-    await _pumpUntilFound(tester, find.text('收款身份CID号：CN220-CTZN2-100000002'));
-    expect(find.text('收款身份CID号：CN220-CTZN2-100000002'), findsOneWidget);
-    expect(find.text('收款身份CID号：$cid'), findsNothing);
+    await _pumpUntilFound(tester, find.text('收款CID：$cid'));
+    expect(find.text('收款CID：$cid'), findsOneWidget);
+    expect(find.text('收款CID：CN220-CTZN2-100000002'), findsNothing);
   });
 
   const nativeTimeout = Duration(seconds: 5);

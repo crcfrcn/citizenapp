@@ -220,6 +220,11 @@ const _profile = CitizenProfile(
   avatarKey: null,
   bannerKey: null,
   cidNumber: _contactCidNumber,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: _contactCidNumber,
+    chainId: _originChain,
+    genesisHash: _originHash,
+  ),
   isCertified: true,
   cidLevel: 'voting',
   memberLevel: 'democracy',
@@ -262,6 +267,31 @@ class _FakeContacts implements UserContactService {
   Future<List<UserContact>> getContacts() async {
     getContactsCalls++;
     return contacts;
+  }
+
+  @override
+  Future<UserContact?> saveContactCard(
+    UserContact contact,
+    CitizenProfile profile, {
+    required IdentityBinding binding,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent() || profile.userIdentity != contact.userIdentity) return null;
+    final index = contacts.indexWhere((row) => row.key == contact.key);
+    if (index < 0) return null;
+    final row = contacts[index];
+    if (profile.profileAt <= (row.profileAt ?? -1)) return row;
+    final updated = UserContact(
+      cidNumber: row.cidNumber,
+      chainId: row.chainId,
+      genesisHash: row.genesisHash,
+      contactRemark: row.contactRemark,
+      changeVersion: row.changeVersion,
+      displayName: profile.displayName,
+      profileAt: profile.profileAt,
+    );
+    contacts = [...contacts]..[index] = updated;
+    return updated;
   }
 
   @override
@@ -964,6 +994,42 @@ void contactsPageTests() {
   }
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform 名片新昵称退出重进只读本机', (tester) async {
+      final service = _FakeContacts();
+      final older = _profile.copyWith(displayName: '旧昵称', profileAt: 1);
+      final api = _RestoringProfileApi();
+      Widget page() => _page(
+        platform: platform,
+        service: service,
+        initialProfiles: const {},
+        profileApi: api,
+        profileCache: _MemoryProfileCache(older),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('旧昵称'), findsOneWidget);
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      final session = (await _FakeSessionProvider().ensureSession())!;
+      api.pending.complete(ProfileEntryRefreshResult(
+        CitizenProfileLoadResult(
+          _profile.copyWith(displayName: '新昵称', profileAt: 3),
+          CitizenProfileLoadStatus.updated,
+        ),
+        session,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('新昵称'), findsOneWidget);
+      expect(service.contacts.single.profileAt, 3);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('新昵称'), findsOneWidget);
+      expect(find.text('旧昵称'), findsNothing);
+      expect(service.contacts.single.contactRemark, '张三');
+      expect(api.requests, 1);
+      expect(service.syncCalls, 1);
+    });
+
     for (final brokenCache in [false, true]) {
       testWidgets('$platform通讯录徽章不访问链，资料缓存故障=$brokenCache', (tester) async {
         final reader = chain_fixture.Reader();
@@ -1126,6 +1192,29 @@ void contactsPageTests() {
     expect(profiles.entryReads, 1);
     expect(profiles.cardReads, 0);
   });
+
+  test('通讯录名片维持十分钟限速，窗口到期才再次请求', () async {
+    SharedPreferences.setMockInitialValues({});
+    var now = DateTime.now();
+    final profiles = _ClockedContactCards(() => now);
+    final sessions = _FakeSessionProvider();
+    final owner = _ownerBinding();
+    Future<ProfileEntryRefreshResult?> pull() => profiles.refreshOnEntry(
+      _contact.cidNumber,
+      binding: owner,
+      sessions: sessions,
+      cache: const _MemoryProfileCache(null),
+      contactCard: true,
+      contactUser: _contact.userIdentity,
+    );
+    expect(await pull(), isNotNull);
+    now = now.add(const Duration(minutes: 9, seconds: 59, milliseconds: 999));
+    expect(await pull(), isNull);
+    expect(profiles.reads, 1);
+    now = now.add(const Duration(milliseconds: 1));
+    expect(await pull(), isNotNull);
+    expect(profiles.reads, 2);
+  });
   testWidgets('备注对话框打开后身份变化，不能把旧编辑保存给当前身份', (tester) async {
     final revision = ValueNotifier<int>(0), service = _FakeContacts();
     await tester.pumpWidget(
@@ -1224,7 +1313,7 @@ void contactsPageTests() {
     );
   });
 
-  testWidgets('联系人卡以公开昵称为主并只展示备注与公民号', (tester) async {
+  testWidgets('联系人卡以公开昵称为主并只展示备注与CID', (tester) async {
     await tester.pumpWidget(_page());
     await tester.pumpAndSettle();
 
@@ -1237,8 +1326,8 @@ void contactsPageTests() {
       findsOneWidget,
     );
     expect(find.text('备注：张三'), findsOneWidget);
-    expect(find.text('身份CID号：CN220-CTZN2-100000001'), findsOneWidget);
-    expect(find.text('身份CID号：$_contactCidNumber'), findsNothing);
+    expect(find.text('CID：$_contactCidNumber'), findsOneWidget);
+    expect(find.text('CID：CN220-CTZN2-100000001'), findsNothing);
     expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text('建设一个可信、自由的社会'), findsNothing);
     expect(
@@ -1324,7 +1413,7 @@ void contactsPageTests() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('搜索只匹配公开昵称、备注或公民号，不匹配账户地址', (tester) async {
+  testWidgets('搜索只匹配公开昵称、备注或CID，不匹配账户地址', (tester) async {
     await tester.pumpWidget(_page());
     await tester.pumpAndSettle();
 
@@ -1538,7 +1627,7 @@ void contactsPageTests() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('联系人转账入口只传公民号', (tester) async {
+  testWidgets('联系人转账入口只传CID', (tester) async {
     String? openedCid;
     Future<void> opener(
       BuildContext context, {
@@ -1839,6 +1928,21 @@ class _PrivateContactProfileApi extends _FakeProfileApi {
       statusCode: 403,
       errorCode: 'profile_private',
     );
+  }
+}
+
+class _ClockedContactCards extends CitizenProfileApi {
+  _ClockedContactCards(DateTime Function() now) : super(now: now);
+
+  int reads = 0;
+
+  @override
+  Future<CitizenProfileCard> fetchContactCard(
+    ServiceUserIdentity user,
+    SquareSession session,
+  ) async {
+    reads++;
+    return CitizenProfileCard(_profile.toJson(), user: user);
   }
 }
 
@@ -2276,6 +2380,43 @@ void suite122() {
       contactRemark: remark,
     );
   }
+
+  test('真实 Isar 名片按完整身份和 profile_at 保存，旧响应不能回退昵称', () async {
+    final s = service(automatic: false);
+    addTearDown(s.dispose);
+    await add(s);
+    final contact = (await s.getContacts()).single;
+    CitizenProfileCard card(String name, int version, {ServiceUserIdentity? user}) =>
+        CitizenProfileCard({
+          'cid_number': contact.cidNumber,
+          'display_name': name,
+          'avatar_key': null,
+          'profile_at': version,
+        }, user: user ?? contact.userIdentity);
+    Future<UserContact?> save(CitizenProfileCard profile, {bool current = true}) =>
+        s.saveContactCard(contact, profile, binding: binding(), isCurrent: () => current);
+    expect((await save(card('新昵称', 7)))?.displayName, '新昵称');
+    expect((await save(card('迟到旧值', 6)))?.displayName, '新昵称');
+    expect((await save(card('同版迟到', 7)))?.displayName, '新昵称');
+    expect(await save(card('另一链用户', 8, user: ServiceUserIdentity(
+      cidNumber: contact.cidNumber,
+      chainId: contact.chainId,
+      genesisHash: '0x${'f' * 64}',
+    ))), isNull);
+    expect(await save(card('已切换账户', 9), current: false), isNull);
+    final changing = save(card('换账户时到达', 10));
+    final rejected = expectLater(changing, throwsA(isA<AccountSecurityException>()));
+    security.revision.value++;
+    await rejected;
+    final reopened = service(automatic: false);
+    addTearDown(reopened.dispose);
+    final stored = (await reopened.getContacts()).single;
+    expect(stored.displayName, '新昵称');
+    expect(stored.profileAt, 7);
+    expect(stored.contactRemark, contact.contactRemark);
+    expect(stored.changeVersion, contact.changeVersion);
+    expect(sessions.calls, 0);
+  });
 
   test('本地查看搜索所需数据不获取会话，不同步未变内容', () async {
     final s = service(automatic: false);

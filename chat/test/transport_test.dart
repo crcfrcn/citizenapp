@@ -842,7 +842,7 @@ void _registerChatServerConnection() {
       clock.elapse(const Duration(seconds: 26));
       expect(socket.sent, isEmpty);
       expect(socket.closed, isFalse);
-      ({List<ChatMailboxMessage> messages, String? nextCursor})? mailbox;
+      ChatMailboxPage? mailbox;
       transport.fetchMailbox().then((value) {
         mailbox = value;
       });
@@ -1019,6 +1019,30 @@ void _registerChatServerConnection() {
       final stop = await transport.connectRealtime(
         onEvent: (event) async => events.add(event),
       );
+      const outboundId = 'diagnostic-outbound';
+      final outbound = EncryptedMessage(
+        messageId: outboundId,
+        conversationId: 'conversation-a',
+        senderUserId: 'user-a',
+        senderDeviceId: 'device-a',
+        createdAtMillis: Int64.ONE,
+        deliveries: [
+          EncryptedDelivery(
+            recipient: Recipient(userId: 'peer', deviceId: 'peer-device'),
+            openmlsCiphertext: [4, 5, 6],
+          ),
+        ],
+      );
+      var acknowledged = false;
+      final reply = transport.sendEncryptedMessage(
+        messageId: outboundId,
+        messageBytes: outbound.writeToBuffer(),
+        recipientUserId: 'peer',
+        recipientDeviceId: 'peer-device',
+      ).then((result) {
+        acknowledged = true;
+        return result;
+      });
       socket.receive(
         ChatFrame()
           ..messageAvailable = MessageAvailable(
@@ -1048,6 +1072,16 @@ void _registerChatServerConnection() {
         [1, 2, 3],
       );
       expect(socket.sent.where((sent) => sent.hasSyncMessages()), isEmpty);
+      expect(socket.sent.single.sendMessage.message.messageId, outboundId);
+      expect(acknowledged, isFalse);
+      socket.receive(ChatFrame()..success = Success(
+        kind: 'message.accepted', ids: [outboundId],
+      ));
+      expect((await reply).errorMessage, isNull);
+      String ref(String id) =>
+          crypto.sha256.convert(Uint8List.fromList(id.codeUnits)).toString().substring(0, 12);
+      expect(recentChatTiming(), contains(matches('stage=frame_sent ref=${ref(outboundId)}')));
+      expect(recentChatTiming(), contains(matches('stage=frame_received ref=${ref(message.messageId)}')));
       await stop();
       await transport.dispose();
     },

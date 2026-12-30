@@ -245,7 +245,7 @@ class Identity {
   late int updatedAt;
 }
 
-/// CID 通讯录只有 changeVersion 一个版本；待发修改由 pendingAction 标记。 / There is only one version of changeVersion in the CID address book; pending modifications are marked by pendingAction.
+/// 联系人关系只用 changeVersion；待发修改由 pendingAction 标记。
 @Name('contact')
 @collection
 class Contact {
@@ -265,6 +265,11 @@ class Contact {
   String? genesisHash;
   @Name('contact_remark')
   String contactRemark = '';
+  // 名片快照只参与本机展示，版本来自名片的 profile_at。
+  @Name('display_name')
+  String? displayName;
+  @Name('profile_at')
+  int? profileAt;
   @Name('pending_action')
   String pendingAction = '';
   @Name('change_version')

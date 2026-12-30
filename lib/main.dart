@@ -1575,7 +1575,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _squareNotifyCount = 0;
   bool _isRooted = false;
   StreamSubscription<Map<String, dynamic>>? _pushOpenSub;
+  StreamSubscription<Map<String, dynamic>>? _chatOpenSub;
   StreamSubscription<AppPushToken>? _pushTokenSub;
+  final _chatNoticeIds = <String>{};
 
   /// 首次打开聊天Tab才接入聊天生命周期；普通认证可先离线使用同一MLS身份。 / Open the chat Tab for the first time to access the chat lifecycle; ordinary authentication can first use the same MLS identity offline.
   /// 读取实例不启动聊天权益请求、邮箱、WebSocket或附件生命周期。 / The reading instance does not start the chat request, mailbox, WebSocket or attachment lifecycle.
@@ -1665,12 +1667,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
 
       final appPush = context.read<AppPushService>();
-      final endpoint = await appPush.initialize();
-      if (!mounted) return;
-      _rememberPushEndpoint(endpoint);
+      _chatOpenSub = appPush.chatOpens.listen(
+        (data) => unawaited(_handleOpenedPushData(data)),
+        onError: (Object error) => AppLog.d(
+          '[ChatPush] stage=open_events code=${chatDiagnosticCode(error)}',
+        ),
+      );
       _pushOpenSub = appPush.openedMessages.listen(
         (data) => unawaited(_handleOpenedPushData(data)),
       );
+      final endpoint = await appPush.initialize();
+      if (!mounted) return;
+      _rememberPushEndpoint(endpoint);
       _pushTokenSub = appPush.tokenChanges.listen(_rememberPushEndpoint);
       final initial = await appPush.initialMessage();
       if (initial != null) await _handleOpenedPushData(initial);
@@ -1681,6 +1689,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   Future<void> _handleOpenedPushData(Map<String, dynamic> data) async {
     if (!mounted) return;
+    if (ChatPushService.isWakeData(data)) {
+      final id = data['notice_id'] as String;
+      if (!_chatNoticeIds.add(id)) return;
+      if (_chatNoticeIds.length > 512) _chatNoticeIds.remove(_chatNoticeIds.first);
+      try {
+        await _chatRuntimeForTab.handleWake(noticeId: id);
+      } on ChatConnectionException catch (error) {
+        // 本机写入失败时允许再次点击同一通知；已保存的唤醒由邮箱单飞继续处理。
+        if (error.code == 'chat_wake_store_failed') _chatNoticeIds.remove(id);
+      } catch (_) {
+        // 唤醒已经保存，启动或重连时会继续补拉。
+      }
+      return;
+    }
     final Map<String, dynamic> payload;
     try {
       final raw = data['citizen'] ?? data;
@@ -1710,14 +1732,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (payload['kind'] == 'storage_cleanup') {
       _openSquareTab();
       return;
-    }
-    if (ChatPushService.isWakeData(data)) {
-      try {
-        await _chatRuntimeForTab.handleWake();
-      } catch (_) {
-        // 点击通知时若会话或网络尚未恢复，持久保存一次邮箱变化提示。 / If the session or network has not been restored when clicking the notification, persistently save the mailbox change prompt.
-        await ChatPushService.storeWake();
-      }
     }
   }
 
@@ -1749,6 +1763,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     Notify.instance.stop();
     _updateController.removeListener(_handleUpdateStateChanged);
     unawaited(_pushOpenSub?.cancel());
+    unawaited(_chatOpenSub?.cancel());
     unawaited(_pushTokenSub?.cancel());
     Notify.instance.removeListener(_onSquareNotificationState);
     _selectedTab.dispose();

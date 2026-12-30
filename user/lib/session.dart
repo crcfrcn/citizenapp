@@ -759,7 +759,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
   /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。 / The binding that has been verified by the chat consumption machine is missing, and the identity page is responsible for restoring it.
   Future<SquareSession?> ensureChatSession() => _ensureSession();
 
-  /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
+  /// 主动重试只恢复内部准备，不进入CID注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
   Future<SquareSession?> registerCurrentDevice({
     String? expectedAccountId,
     UserRegistrationChain? createUser,
@@ -790,7 +790,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
       final binding = current.binding;
       if (binding == null || binding.accountId != current.accountId) {
         throw SquareApiException(
-          current.isUnregistered ? '当前账户尚未注册公民号' : '身份信息暂不可用，请在身份页刷新后重试',
+          current.isUnregistered ? '当前账户尚未注册CID' : '身份信息暂不可用，请在身份页刷新后重试',
           errorCode: current.isUnregistered
               ? 'identity_unregistered'
               : 'identity_local_missing',

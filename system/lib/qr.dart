@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
@@ -546,10 +547,31 @@ class _SdkQrPixels extends CustomPainter {
       oldDelegate.image != image;
 }
 
-/// 签名审阅按共享协议的顺序原样显示。完整地址和身份CID号可选择复制。
+/// 签名审阅保留协议顺序和原值。个人 CID 与机构标签按主体区分。
 class QrReviewFields extends StatelessWidget {
   const QrReviewFields({super.key, required this.entries});
   final List<ReviewEntry> entries;
+  static final _personCid = RegExp(
+    r'^[A-Z0-9]{5}-(?:CTZN|NATP)[A-Z0-9]?-[0-9]{9}-[0-9]{4,10}$',
+  );
+
+  static String _displayLabel(ReviewEntry entry) {
+    if (!const {
+      'cid_number',
+      'payer_cid',
+      'recipient_cid_number',
+      'source_cid',
+      'signing_person_cid',
+      'representative_person_cid',
+    }.contains(entry.key) || !_personCid.hasMatch(entry.value)) {
+      return entry.label;
+    }
+    if (entry.key == 'cid_number') return 'CID';
+    return personalCidUiText(entry.label).replaceAll(
+      RegExp(r'identity CID(?: number)?', caseSensitive: false),
+      'CID',
+    );
+  }
 
   // 报价阶段只用业务已知数据和注册表标签，不提前构造签名或请求银行挑战。
   static Widget preview(BuildContext context, Map<String, String> fields) {
@@ -599,7 +621,7 @@ class QrReviewFields extends StatelessWidget {
   }
 
   Widget _field(ReviewEntry entry, ColorScheme colors, bool stacked, double width) {
-    final label = Text(entry.label, style: TextStyle(
+    final label = Text(_displayLabel(entry), style: TextStyle(
         color: colors.onSurfaceVariant, fontWeight: FontWeight.w500, fontSize: 13));
     final value = SelectableText(entry.value, style: TextStyle(
         color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 14));

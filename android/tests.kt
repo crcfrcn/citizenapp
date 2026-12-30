@@ -188,6 +188,22 @@ class SquareMediaChannelInstrumentedTest {
 /** 只操作已有隔离账户的页面；不输入账户、金额、身份凭据，不发送或提交。 / Only operate the page with the quarantined account; do not enter the account, amount, identity credentials, do not send or submit. */
 @RunWith(AndroidJUnit4::class)
 class AppFlowInstrumentedTest {
+    @Test fun chatNotificationOpenKeepsOnlyKnownWake() {
+        val id = UUID.randomUUID().toString().replace("-", "").repeat(2)
+        val intent = ChatNotificationService.openIntent(context, id)
+        assertNull(ChatNotificationService.openedPayload(context, intent))
+        val receipts = context.getSharedPreferences("chat_notifications", Context.MODE_PRIVATE)
+        try {
+            receipts.edit().putLong(id, System.currentTimeMillis()).commit()
+            intent.putExtra("unrelated", "ignored")
+            assertEquals(mapOf("event" to "chat_wake", "notice_id" to id),
+                ChatNotificationService.openedPayload(context, intent))
+            assertNull(ChatNotificationService.openedPayload(context, intent.putExtra("notice_id", "wrong")))
+        } finally {
+            receipts.edit().remove(id).commit()
+        }
+    }
+
     @Test fun signingOutcomeMatchesSharedContract() {
         val vectors = InstrumentationRegistry.getInstrumentation().context.assets
             .open("signing_outcome.json").bufferedReader().use { JSONArray(it.readText()) }

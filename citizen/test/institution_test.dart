@@ -55,7 +55,6 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalVoteActions;
 import 'package:citizen_storage/user.dart' show Admin, UserIsar;
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_system/format.dart' show formatIdentityCidText;
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/sign.dart' show QrSignSessionPage;
 import 'package:citizen_system/theme.dart' show AppLayout, AppTheme;
@@ -1150,7 +1149,7 @@ void _registerPageTests() {
     await tester.pumpWidget(
       _wrap(InstitutionAssignmentCard(person: person, role: _role(), index: 1)),
     );
-    expect(find.text(formatIdentityCidText(person.personCid)), findsOneWidget);
+    expect(find.text(person.personCid), findsOneWidget);
     expect(find.text(person.personCid), findsNothing);
     expect(find.text('任期：无固定任期'), findsOneWidget);
     expect(find.textContaining('主任'), findsNothing);
@@ -1167,7 +1166,7 @@ void _registerPageTests() {
       expect(data.text, value);
       expect(data.style?.color, isNull);
     }
-    for (final label in ['账户余额：', '身份CID号：', '绑定账户：']) {
+    for (final label in ['账户余额：', 'CID：', '绑定账户：']) {
       expect(
         tester.widget<Text>(find.text(label)).style?.color,
         AppTheme.textSecondary,
@@ -1187,8 +1186,8 @@ void _registerPageTests() {
       closeTo(tester.getTopRight(find.text('绑定账户：')).dx, 0.1),
     );
     expect(
-      tester.getTopLeft(find.text(formatIdentityCidText(person.personCid))).dx,
-      closeTo(tester.getTopRight(find.text('身份CID号：')).dx, 0.1),
+      tester.getTopLeft(find.text(person.personCid)).dx,
+      closeTo(tester.getTopRight(find.text('CID：')).dx, 0.1),
     );
   });
   for (final dark in [false, true]) {
@@ -1226,7 +1225,7 @@ void _registerPageTests() {
         expect(find.text('来源：创世'), findsOneWidget);
         expect(find.text('任期：无固定任期'), findsOneWidget);
         expect(
-          find.text(formatIdentityCidText(_person(_adminAccountId).personCid)),
+          find.text(_person(_adminAccountId).personCid),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
@@ -1250,7 +1249,7 @@ void _registerPageTests() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(formatIdentityCidText(person.personCid)), findsOneWidget);
+    expect(find.text(person.personCid), findsOneWidget);
     expect(find.text('共 1 席'), findsOneWidget);
     expect(find.text('节点访问授权'), findsNothing);
     expect(find.text('激活'), findsNothing);
@@ -1284,7 +1283,7 @@ void _registerPageTests() {
     expect(find.text('共 3 席'), findsOneWidget);
     expect(find.byType(InstitutionAssignmentCard), findsNWidgets(3));
     expect(find.textContaining('暂无任职'), findsNWidgets(2));
-    expect(find.text('身份CID号：'), findsNWidgets(3));
+    expect(find.text('CID：'), findsNWidgets(3));
     expect(find.text('绑定账户：'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
@@ -1332,10 +1331,10 @@ void _registerPageTests() {
     expect(find.text('读取失败'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('账户余额：').first).dy,
-      lessThan(tester.getTopLeft(find.text('身份CID号：').first).dy),
+      lessThan(tester.getTopLeft(find.text('CID：').first).dy),
     );
     expect(
-      tester.getTopLeft(find.text('身份CID号：').first).dy,
+      tester.getTopLeft(find.text('CID：').first).dy,
       lessThan(tester.getTopLeft(find.text('绑定账户：').first).dy),
     );
     expect(tester.takeException(), isNull);

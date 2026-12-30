@@ -7,6 +7,7 @@ import '../../system/test/language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_chat_ui/flutter_chat_ui.dart' show ScrollToBottom;
 
 // 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
@@ -32,6 +33,8 @@ void _runConversationPage() {
     Future<void> Function(String)? prepare,
     Future<ChatMediaDraft?> Function()? pick,
     String account = 'account',
+    String peer = 'peer',
+    String? contactRemark,
     ChatMediaLimits limits = const TestChatMediaLimits(),
     Future<Object?> Function(MethodCall)? recorder,
   }) async {
@@ -49,14 +52,52 @@ void _runConversationPage() {
           conversationId: 'conversation',
           currentUserId: 'owner',
           accountId: account,
-          peerUserId: 'peer',
+          peerUserId: peer,
           title: 'Peer',
+          contactRemark: contactRemark,
           pickMedia: pick,
         ),
       ),
     );
     await tester.pump();
   }
+
+  testWidgets('聊天标题保留头像和备注昵称，省去个人 CID 行', (tester) async {
+    const peer = 'CN220-CTZN2-100000001-2026';
+    await page(tester, _PageRuntime(), peer: peer, contactRemark: '本机备注');
+    final header = find.byKey(const ValueKey('chat-peer-profile-entry'));
+    expect(find.descendant(of: header, matching: find.text('本机备注（Peer）')), findsOneWidget);
+    expect(find.descendant(of: header, matching: find.textContaining(peer)), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+  testWidgets('晚到历史从最新消息布局，只有向上翻才显示返回按钮', (tester) async {
+    final pending = Completer<void>();
+    final runtime = _PageRuntime(messages: List.generate(50, (index) => ChatStoredMessage(
+      messageId: 'msg-$index', conversationId: 'conversation',
+      direction: 'incoming', senderUserId: 'peer', recipientUserId: 'owner',
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.receivedByDevice,
+      createdAtMillis: 1000 + index * 1000,
+      plaintext: ChatPayloadCodec.encode(ChatContent.text('历史消息 $index')),
+    )));
+    (runtime.store as _PageStore).beforeRead = pending.future;
+    await page(tester, runtime);
+    expect(find.byType(ScrollToBottom), findsNothing);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('历史消息 49').hitTestable(), findsOneWidget);
+    expect(find.byType(ScrollToBottom), findsNothing);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 350));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.keyboard_arrow_down).hitTestable(), findsOneWidget);
+    expect(find.text('历史消息 49').hitTestable(), findsNothing);
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_down));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScrollToBottom), findsNothing);
+    expect(find.text('历史消息 49').hitTestable(), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
   testWidgets('文件卡片一次点击把已核验路径交给文件查看器', (tester) async {
     const channel = MethodChannel('citizenapp/chat/media');
@@ -637,14 +678,17 @@ class _PageStore implements ChatStore {
   _PageStore(this.messages);
 
   final List<ChatStoredMessage> messages;
+  Future<void>? beforeRead;
 
   @override
   Future<ChatMessageDisplayBatch> readMessagesForDisplay({
     required String ownerUserId,
     required String currentAccountId,
     required String conversationId,
-  }) async =>
-      ChatMessageDisplayBatch(messages: messages, integrityFailureCount: 0);
+  }) async {
+    await beforeRead;
+    return ChatMessageDisplayBatch(messages: messages, integrityFailureCount: 0);
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
