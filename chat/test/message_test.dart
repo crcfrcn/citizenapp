@@ -22,7 +22,8 @@ import 'package:citizen_wallet/history.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
-import 'package:flutter_chat_ui/flutter_chat_ui.dart' show SimpleTextMessage;
+import 'package:flutter_chat_ui/flutter_chat_ui.dart'
+    show SimpleTextMessage, TimeAndStatus;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -603,6 +604,67 @@ void _runMessageView() {
     expect(text.timeStyle?.color, AppTheme.textOnPrimary);
   });
 
+  testWidgets('文件气泡沿用头像尖角并按真实回执更新勾号', (tester) async {
+    final sent = FileMessage(
+      id: 'file-sent',
+      authorId: _aliceUserId,
+      createdAt: DateTime.utc(2026, 1, 1),
+      name: 'fixture.txt',
+      source: '',
+      size: 48,
+      status: MessageStatus.sending,
+    );
+    final received = sent.copyWith(
+      id: 'file-received',
+      authorId: _bobUserId,
+      status: MessageStatus.delivered,
+    );
+    final controller = InMemoryChatController(messages: [sent, received]);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      TestLanguageApp(
+        home: Scaffold(
+          body: ChatMessageListView(
+            currentUserId: _aliceUserId,
+            chatController: controller,
+            onMessageSend: (_) async {},
+            resolveUser: (id) async => User(id: id),
+            composerBuilder: (_) => const SizedBox.shrink(),
+            onDownloadAttachment: (_) async => null,
+            onMessagesChanged: () async {},
+            avatarBuilder: (_, id) =>
+                SizedBox.square(key: ValueKey(id), dimension: 32),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final outgoing = find.byKey(const ValueKey('chat-bubble-file-sent'));
+    final incoming = find.byKey(const ValueKey('chat-bubble-file-received'));
+    expect(outgoing, paints..path(color: AppTheme.surfaceCard));
+    expect(incoming, paints..path(color: AppTheme.surfaceCard));
+    expect(tester.getRect(outgoing).right,
+        lessThan(tester.getRect(find.byKey(const ValueKey(_aliceUserId))).left));
+    expect(tester.getRect(incoming).left,
+        greaterThan(tester.getRect(find.byKey(const ValueKey(_bobUserId))).right));
+    TimeAndStatus outgoingStatus() => tester.widget<TimeAndStatus>(
+      find.descendant(of: outgoing, matching: find.byType(TimeAndStatus)),
+    );
+    expect(outgoingStatus().status, MessageStatus.sending);
+    expect(
+      find.descendant(of: incoming, matching: find.byType(TimeAndStatus)),
+      findsNothing,
+    );
+    for (final status in [MessageStatus.sent, MessageStatus.error]) {
+      await controller.updateMessage(
+        controller.messages.first,
+        sent.copyWith(status: status),
+      );
+      await tester.pump();
+      expect(outgoingStatus().status, status);
+    }
+  });
+
   testWidgets('iOS 首批历史消息直接显示最近一屏', (tester) async {
     final controller = InMemoryChatController();
     addTearDown(controller.dispose);
@@ -704,6 +766,9 @@ void _runMessageView() {
                         composerBuilder: (_) => const SizedBox.shrink(),
                         onDownloadAttachment: (_) async => null,
                         onMessagesChanged: () async {},
+                        avatarBuilder: (_, _) => const SizedBox.square(
+                          dimension: ChatMessageListView.avatarSize,
+                        ),
                       ),
                     ),
                   );
@@ -713,6 +778,12 @@ void _runMessageView() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<CustomPaint>(
+            find.byKey(const ValueKey('chat-bubble-transfer-1')),
+          ).foregroundPainter,
+          isNotNull,
+        );
         expect(find.byType(WalletTransactionStatusBadge), findsOneWidget);
         expect(find.text('待确认'), findsOneWidget);
         expect(find.text('128.50元'), findsOneWidget);

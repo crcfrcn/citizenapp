@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:math';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -27,12 +28,42 @@ class AppLog {
   static final _chatReference = RegExp(r'^[a-f0-9]{12}$');
   static final _authOperation = RegExp(r'^[a-z][a-zA-Z0-9]{0,63}$');
   static final _diagnosticCode = RegExp(r'^[a-z][a-zA-Z0-9_]{0,63}$');
+  static final _chatAttemptKey = Object();
   static const _chatRoutes = {
     '/api/citizenserve/user/sessions': 'POST',
     '/api/citizenserve/user/devices': 'POST',
     '/api/citizenserve/chat/access': 'POST',
     '/api/citizenserve/chat/realtime': 'GET',
+    '/api/citizenserve/membergate/status': 'GET',
   };
+
+  /// 同一次选文件的授权和原生选择器共享随机短引用。
+  static Future<T> withChatPicker<T>(Future<T> Function() action) {
+    if (!diagnosticsEnabled) return action();
+    final random = Random.secure();
+    final reference =
+        List.generate(12, (_) => random.nextInt(16).toRadixString(16)).join();
+    return runZoned(action, zoneValues: {_chatAttemptKey: reference});
+  }
+
+  static void chatPicker(
+    String stage, {
+    String? code,
+    int? elapsedMicros,
+    ({String route, String operation, int? status, String? code, bool parse})?
+        request,
+  }) {
+    final reference = Zone.current[_chatAttemptKey] as String?;
+    if (reference == null) return;
+    recordChatTiming(
+      DateTime.now().millisecondsSinceEpoch,
+      stage: stage,
+      reference: reference,
+      code: code,
+      elapsedMicros: elapsedMicros,
+      authentication: request,
+    );
+  }
 
   /// 只接收固定字段和短引用。调用方交付的业务正文和路径没有序列化入口。
   static void recordChatTiming(

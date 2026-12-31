@@ -163,7 +163,7 @@ import UserNotifications
           guard let args = call.arguments as? [String: Any], let scope = args["scope"] as? String else {
             throw NSError(domain: "OffbankDevice", code: 1)
           }
-          let key = try offbankDeviceKey(scope)
+          let key = try offbankDeviceKey(scope, existingOnly: args["existing"] as? Bool == true || call.method == "offbankDeviceSign")
           if call.method == "offbankDeviceSign" {
             guard let message = args["message"] as? String, message.utf8.count <= 512,
                   let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, Data(message.utf8) as CFData, nil) else {
@@ -945,10 +945,8 @@ final class SystemProtectedDataChannel {
   }
 }
 
-// App通道仅投影正式SDK公开结果与受控资源，不访问Core内部句柄。
-@MainActor
 // 设备会话密钥仅驻留本机安全隔区，签署结果才交给清算行。
-private func offbankDeviceKey(_ scope: String) throws -> SecKey {
+private func offbankDeviceKey(_ scope: String, existingOnly: Bool) throws -> SecKey {
   guard scope.utf8.count == 64, scope.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
     throw NSError(domain: "OffbankDevice", code: 1)
   }
@@ -962,7 +960,7 @@ private func offbankDeviceKey(_ scope: String) throws -> SecKey {
   var existing: CFTypeRef?
   let status = SecItemCopyMatching(query as CFDictionary, &existing)
   if status == errSecSuccess, let existing { return (existing as! SecKey) }
-  guard status == errSecItemNotFound,
+  guard !existingOnly, status == errSecItemNotFound,
         let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .privateKeyUsage, nil),
         let key = SecKeyCreateRandomKey([
           kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
@@ -979,6 +977,8 @@ private func offbankDeviceKey(_ scope: String) throws -> SecKey {
   return key
 }
 
+// App 通道只投影 SDK 的公开结果和受控资源。
+@MainActor
 private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
   private let channel: FlutterMethodChannel
   private let eventChannel: FlutterEventChannel

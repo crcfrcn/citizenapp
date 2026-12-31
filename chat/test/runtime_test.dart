@@ -1184,6 +1184,7 @@ final class _Crypto implements MlsGroupCrypto, MlsPersistentCrypto {
   Object? processFailure;
   Future<void> Function()? beforePendingResults;
   String senderMemberIdentity = 'user-b:device-b';
+  bool allowApplication = false;
   @override
   Future<T> withMessage<T>(String messageId, Future<T> Function() operation) =>
       operation();
@@ -1205,6 +1206,28 @@ final class _Crypto implements MlsGroupCrypto, MlsPersistentCrypto {
     epoch: 0,
     memberIdentities: ['user-a:$_device', 'user-b:device-b'],
   );
+  @override
+  Future<MlsWireMessage> groupCreateMessage(
+    String groupId,
+    List<int> plaintext,
+  ) async {
+    if (!allowApplication) throw StateError('unexpected crypto operation');
+    return MlsWireMessage(
+      conversationId: _conversation,
+      groupIdBytes: _directGroup,
+      wireBytes: plaintext,
+      messageKind: MlsMessageKind.application,
+    );
+  }
+
+  @override
+  Future<List<String>> messageMemberIdentities(
+    String groupId,
+    String messageId,
+  ) async {
+    if (!allowApplication) throw StateError('unexpected crypto operation');
+    return (await groupState(groupId)).memberIdentities;
+  }
   @override
   Future<MlsKeyPackage> createKeyPackage(
     ChatDevice identity, {
@@ -2289,6 +2312,51 @@ void _runRuntimeSync() {
       expect(f.transportCreates, 0);
     }
   });
+  test('选文件分别保留授权和系统选择器的首错及脱敏引用', () async {
+    final f = await _Fixture.create();
+    const channel = MethodChannel('citizenapp/chat/media');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    int nativeCalls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pickFile');
+      nativeCalls++;
+      throw PlatformException(code: 'file_picker_failed', message: 'private fixture');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<ChatPickedFile?> pick() => f.runtime.pickAttachmentForUser(
+      userId: f.host.account.userId,
+      accountId: f.host.account.accountId,
+      isCurrent: () => true,
+    );
+    const denial = SquareApiException(
+      'private fixture',
+      errorCode: 'attachment_membergate_required',
+    );
+    f.host.authorizeAttachment = () async => throw denial;
+    await expectLater(pick(), throwsA(same(denial)));
+    expect(nativeCalls, 0);
+    expect(recentChatTiming().last, contains('code=attachment_membergate_required'));
+    f.host.authorizeAttachment = () async => true;
+    await expectLater(
+      pick(),
+      throwsA(isA<ChatFilePickerException>().having(
+        (error) => error.code, 'code', 'file_picker_failed',
+      )),
+    );
+    expect(nativeCalls, 1);
+    final rows = recentChatTiming();
+    final picker = rows.lastWhere(
+      (row) => row.contains('stage=attachment_picker_result'),
+    );
+    final reference = RegExp(r'ref=[a-f0-9]{12}').stringMatch(picker)!;
+    expect(picker, contains('code=file_picker_failed'));
+    expect(
+      rows.where((row) => row.contains(reference)),
+      [contains('stage=attachment_picker_authorization'), picker],
+    );
+    expect(rows.where((row) => row.contains(reference)).join(),
+        isNot(contains('private fixture')));
+  });
   test('HTTP 200 的会员规格无效时普通消息仍入队并记录首错', () async {
     final f = await _Fixture.create();
     final user = f.host.account.userId;
@@ -2713,6 +2781,62 @@ void _runRuntimeSync() {
       (row) => row.contains('stage=direct_key_package_roundtrip ref=$reference '),
     );
     expect(lookup, matches(r'elapsed_us=\d+ code=realtime_command_timeout'));
+  });
+  test('已知私聊在连接就绪后先查一次包，待发复用已核验名册', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    const pending = 'pending:prepared-roster';
+    final token = await f.store.captureBindingFenceToken(_binding);
+    await f.store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      localMessageId: pending,
+      conversationId: _conversation,
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('fixture')),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    await expectLater(
+      f.runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>().having(
+        (error) => error.code, 'code', 'key_package_unavailable',
+      )),
+    );
+    final prior = f.transport.resolutions;
+    f.transport.remotePackages = [
+      await f.crypto.createKeyPackage(
+        const ChatDevice(userId: 'user-b', deviceId: 'device-b'),
+      ),
+    ];
+    f.crypto.allowApplication = true;
+    Future<void> precheck() => f.runtime.precheckDirectDevices(
+      accountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+      peer: 'user-b',
+    );
+    final stop = await f.runtime.startRealtimeSync(
+      onNotice: () async {},
+      onConnectionChanged: (ready) async {
+        if (ready) await Future.wait([precheck(), precheck()]);
+      },
+    );
+    expect(stop, isNotNull);
+    addTearDown(() => stop!());
+    final ref = sha256.convert(utf8.encode(pending)).toString().substring(0, 12);
+    final timeout = Stopwatch()..start();
+    while (!(await f.store.readMessagesForDisplay(
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+    )).messages.any((row) => row.deliveryState == ChatMessageDeliveryState.sent)) {
+      expect(timeout.elapsed, lessThan(const Duration(seconds: 3)));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(recentChatTiming(), contains(matches('stage=direct_precheck_wait ref=$ref ')));
+    expect(f.transport.resolutions - prior, 1);
+    expect(f.transport.submittedCommits, isEmpty);
   });
   test('绑定缺组时保留待发，按服务端新绑定应用 Welcome 后发送', () async {
     final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
@@ -4774,7 +4898,7 @@ void _runLatencyMatrix() {
           final file = await File(
             '${sender.root.path}/$name-$i',
           ).writeAsBytes(bytes);
-          final deadline = Duration(seconds: kind == null ? 3 : 60);
+          final deadline = Duration(seconds: kind == null ? 3 : 30);
           accepted = Completer<String>();
           viaWake = name == 'text' && (i == 1 || i == 2);
           rejectWakeAck = viaWake && i == 2;

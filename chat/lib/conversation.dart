@@ -396,7 +396,17 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       onStartRealtime: ({required onNotice, onConnectionChanged}) =>
           widget.runtime.startRealtimeSync(
             onNotice: onNotice,
-            onConnectionChanged: onConnectionChanged,
+            onConnectionChanged: (ready) async {
+              await onConnectionChanged?.call(ready);
+              if (ready && mounted && !widget.isGroup &&
+                  ModalRoute.of(context)?.isCurrent == true) {
+                unawaited(widget.runtime.precheckDirectDevices(
+                  accountId: widget.accountId,
+                  conversationId: widget.conversationId,
+                  peer: widget.peerUserId,
+                ));
+              }
+            },
           ),
       onDownloadAttachment: (controlPlaintext) =>
           widget.runtime.downloadAttachment(
@@ -598,8 +608,11 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   }
 
   Future<void> _pickFile() async {
-    final file = await const ChatAttachmentPlatform().pickFile(
-      maxBytes: widget.runtime.mediaLimits.limitForKind(ChatMessageKind.file),
+    if (!_attachmentContextCurrent()) return;
+    final file = await widget.runtime.pickAttachmentForUser(
+      userId: widget.currentUserId,
+      accountId: widget.accountId,
+      isCurrent: _attachmentContextCurrent,
     );
     if (file == null) {
       return;
@@ -668,8 +681,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
     try {
       if ((action == ChatComposerAction.gallery ||
-              action == ChatComposerAction.capture ||
-              action == ChatComposerAction.file) &&
+              action == ChatComposerAction.capture) &&
           !await _prepareAttachment()) {
         return;
       }
@@ -717,6 +729,19 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       _recordFailure(error);
     } catch (error) {
       _recordFailure(error);
+      if (mounted && action == ChatComposerAction.file) {
+        final feedback = switch (error) {
+          SquareApiException(errorCode: 'attachment_membergate_required') =>
+            '发送附件需要会员',
+          SquareApiException(errorCode: 'attachment_file_limit_unavailable') =>
+            '附件规则暂不可用',
+          ChatFilePickerException() => '无法打开文件选择器',
+          _ => '暂无法发送附件',
+        };
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(feedback)),
+        );
+      }
     }
   }
 
@@ -1753,10 +1778,7 @@ class ChatConversationController extends ChangeNotifier
   }
 
   Future<void> _syncOnOpen() async {
-    await reloadMessages();
-    if (!_disposed) {
-      await _startRealtime();
-    }
+    await Future.wait([reloadMessages(), if (!_disposed) _startRealtime()]);
   }
 
   Future<bool> _startRealtime() async {

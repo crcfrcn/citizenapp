@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'package:citizen_chat/chat.dart'
     show ChatGroup, ChatGroupFlow, GroupMembership, GroupMembershipException, newGroupId;
@@ -1476,6 +1477,11 @@ class _ChatCrossIsolateLease {
 
 enum _KeyPackageRefresh { idle, pending, publishing }
 
+class ChatFilePickerException implements Exception {
+  const ChatFilePickerException(this.code);
+  final String code;
+}
+
 class ChatRuntimeAccountContext {
   ChatRuntimeAccountContext({
     required this.account,
@@ -1498,6 +1504,11 @@ class ChatRuntimeAccountContext {
   bool _pushRegistrationScheduled = false;
   final Map<String, List<int>> _groupBindings = {};
   final Set<String> _checkedDirectDevices = {};
+  ({
+    String conversationId,
+    Future<void> Function() connection,
+    Future<({GroupState state, List<MlsKeyPackage> packages})?> result,
+  })? _directPreload;
   final _acknowledgedVoices = <(String, String)>{};
   int _directDeviceCheckGeneration = 0;
   final _keyPackageRequests =
@@ -1693,6 +1704,39 @@ class ChatRuntime {
       }
     });
   }
+
+  Future<ChatPickedFile?> pickAttachmentForUser({
+    required String userId,
+    required String accountId,
+    required bool Function() isCurrent,
+  }) => AppLog.withChatPicker(() async {
+    await prepareAttachmentForUser(userId: userId, accountId: accountId);
+    if (!isCurrent()) return null;
+    final timer = Stopwatch()..start();
+    var code = 'ok';
+    try {
+      final file = await const ChatAttachmentPlatform().pickFile(
+        maxBytes: mediaLimits.limitForKind(ChatMessageKind.file),
+      );
+      if (file == null) code = 'picker_cancelled';
+      return file;
+    } catch (error, stack) {
+      code = switch (error) {
+        PlatformException(:final code)
+            when RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(code) => code,
+        PlatformException() => 'file_picker_failed',
+        FormatException() => 'file_picker_invalid',
+        _ => chatDiagnosticCode(error),
+      };
+      Error.throwWithStackTrace(ChatFilePickerException(code), stack);
+    } finally {
+      AppLog.chatPicker(
+        'attachment_picker_result',
+        code: code,
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
+    }
+  });
 
   Future<bool> canSend(String userId) async {
     final session = await squareSessionProvider!.ensureChatSession();
@@ -5172,6 +5216,9 @@ class ChatRuntime {
     final id = await context.transport.resolveGroup(conversationId);
     if (!listEquals(cached, id)) {
       context._checkedDirectDevices.remove(conversationId);
+      if (context._directPreload?.conversationId == conversationId) {
+        context._directPreload = null;
+      }
     }
     if (id.isEmpty) {
       context._groupBindings.remove(conversationId);
@@ -5179,6 +5226,64 @@ class ChatRuntime {
       context._groupBindings[conversationId] = id;
     }
     return id;
+  }
+
+  /// 只提前核验已知私聊的设备名册，实际发送仍核对原组和 epoch。
+  Future<void> precheckDirectDevices({
+    required String accountId,
+    required String conversationId,
+    required String peer,
+  }) async {
+    final hub = _realtimeHubs[accountId];
+    final stop = hub?.stopPhysical;
+    final context = _readyContexts[_accountContextKeys[accountId]];
+    final group = context?._groupBindings[conversationId];
+    if (_closed || hub == null || stop == null || context == null || group == null ||
+        context._checkedDirectDevices.contains(conversationId) ||
+        context._directPreload?.conversationId == conversationId ||
+        directConversationId(context.account.userId, peer) != conversationId) {
+      return;
+    }
+    final generation = context._directDeviceCheckGeneration;
+    final accountGeneration = _accountGenerations[accountId] ?? 0;
+    bool isCurrent() =>
+        identical(hub.stopPhysical, stop) &&
+        identical(_readyContexts[_accountContextKeys[accountId]], context) &&
+        generation == context._directDeviceCheckGeneration &&
+        listEquals(group, context._groupBindings[conversationId]);
+    final result = _runRuntimeOperation(() async {
+      try {
+        final local = await _runBindingFileMutation(
+          context.bindingToken,
+          () => _readLocalDirectGroup(context, mlsGroupId(group), null),
+          verifyTree: false,
+          gateOperation: 'direct_precheck',
+        );
+        if (local.rosterCommit != null || !isCurrent() ||
+            context._checkedDirectDevices.contains(conversationId)) {
+          return null;
+        }
+        final packages = await _traceMessagePhase(
+          conversationId,
+          'direct_precheck_keys',
+          () => _resolveKeyPackages(context, peer),
+        );
+        await _requireCurrentAccount(context.account, accountGeneration);
+        return isCurrent() ? (state: local.state, packages: packages) : null;
+      } catch (_) {
+        // 正式发送沿原路径复核并保留首个真实失败。
+        return null;
+      }
+    });
+    context._directPreload = (
+      conversationId: conversationId,
+      connection: stop,
+      result: result,
+    );
+    if (await result == null &&
+        identical(context._directPreload?.result, result)) {
+      context._directPreload = null;
+    }
   }
 
   /// 阶段耗时使用单调时钟，异常继续交给原有恢复和投递路径。
@@ -5371,8 +5476,32 @@ class ChatRuntime {
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
       List<MlsKeyPackage>? resolved;
+      final preload = context._directPreload;
+      if (state != null && !rosterChanged && rosterCommit == null &&
+          preload != null && preload.conversationId == conversationId) {
+        final checked = await _traceMessagePhase(
+          timingReference,
+          'direct_precheck_wait',
+          () => preload.result,
+        );
+        if (identical(context._directPreload?.result, preload.result)) {
+          context._directPreload = null;
+        }
+        if (checked != null &&
+            identical(_realtimeHubs[context.account.accountId]?.stopPhysical,
+                preload.connection) &&
+            context._directDeviceCheckGeneration == deviceCheckGeneration &&
+            listEquals(bound, context._groupBindings[conversationId]) &&
+            checked.state.groupId == state.groupId &&
+            checked.state.epoch == state.epoch &&
+            setEquals(checked.state.memberIdentities.toSet(), existing) &&
+            checked.packages.every((package) =>
+                package.notAfterMillis > DateTime.now().millisecondsSinceEpoch)) {
+          resolved = _validateKeyPackages(checked.packages, peer);
+        }
+      }
       // 首次绑定可复用服务端附带的包。已知绑定先完成组和名册读取，再查包。
-      if (combinedPackages != null &&
+      if (resolved == null && combinedPackages != null &&
           !rosterChanged &&
           state?.groupId == (bound.isEmpty ? null : mlsGroupId(bound))) {
         final now = DateTime.now().millisecondsSinceEpoch;
@@ -6499,6 +6628,7 @@ class ChatRuntime {
       final signalTransport = signalContext.transport;
       ready._directDeviceCheckGeneration++;
       ready._checkedDirectDevices.clear();
+      ready._directPreload = null;
       session.attachSocket(stopSocket);
       onTransportChanged(signalTransport);
       _ensureActive();
@@ -8317,6 +8447,11 @@ Future<T> _attachmentStage<T>(
         'ok',
         elapsedMicros: timer.elapsedMicroseconds,
       );
+    } else if (stage == 'picker_authorization') {
+      AppLog.chatPicker(
+        'attachment_picker_authorization',
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
     }
     return result;
   } on Object catch (error) {
@@ -8332,6 +8467,21 @@ Future<T> _attachmentStage<T>(
         'attachment_$stage',
         code,
         elapsedMicros: timer.elapsedMicroseconds,
+      );
+    } else if (stage == 'picker_authorization') {
+      AppLog.chatPicker(
+        'attachment_picker_authorization',
+        code: code,
+        elapsedMicros: timer.elapsedMicroseconds,
+        request: error is SquareAuthenticationException
+            ? (
+                route: error.request.route,
+                operation: error.request.name,
+                status: error.statusCode,
+                code: error.errorCode,
+                parse: false,
+              )
+            : null,
       );
     }
     rethrow;
@@ -8456,6 +8606,7 @@ String chatConnectionCode(Object error) => switch (error) {
 
 /// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
 String chatDiagnosticCode(Object error) {
+  if (error is ChatFilePickerException) return error.code;
   if (error is MlsAttachmentCipherMismatch) return 'attachment_cipher_mismatch';
   if (error is FormatException) {
     final code = switch (error.message) {

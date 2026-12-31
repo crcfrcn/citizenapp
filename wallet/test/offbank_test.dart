@@ -1,6 +1,8 @@
 // 验证绑定缓存与清算行设置。 / Verify the binding cache and offbank line settings.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'dart:convert';
 import 'package:provider/provider.dart';
 import 'package:citizen_wallet/offbank_rpc.dart';
 import '../../storage/test/database.dart';
@@ -22,10 +24,10 @@ import 'package:flutter/material.dart';
 
 void main() {
   test('统一域名不把两个机构或重登记视为同一清算行', () {
-    OffbankNodeEndpoint endpoint(String cid, int registration, {int port = 443}) =>
+    OffbankNodeEndpoint endpoint(String cid, int registration, {int port = 443, String? epoch}) =>
         OffbankNodeEndpoint(
           cidNumber: cid, peerId: 'fixture-peer', rpcDomain: 'offbanks.crcfrcn.com',
-          rpcPort: port, registeredAt: registration, registeredBy: _accountA,
+          rpcPort: port, registeredAt: registration, registeredBy: _accountA, registrationId: epoch,
         );
     final a = endpoint('fixture-a', 8);
     final b = endpoint('fixture-b', 8);
@@ -33,7 +35,50 @@ void main() {
     expect(a.sameTarget(b), isFalse);
     expect(a.sameTarget(endpoint('fixture-a', 9)), isFalse);
     expect(a.sameTarget(endpoint('fixture-a', 8)), isTrue);
+    expect(endpoint('fixture-a', 8, epoch:'01'*32).sameTarget(endpoint('fixture-a', 8, epoch:'02'*32)),isFalse);
     expect(endpoint('fixture-a', 8, port: 9443).origin, endsWith(':9443'));
+  });
+
+  testWidgets('App 会话清空后凭原设备和最终登记编号自动恢复', (tester) async {
+    final directory=_RecoveryDirectory();
+    final epoch='21'*32;
+    final endpoint=OffbankNodeEndpoint(
+      cidNumber:'fixture-a',peerId:'fixture-peer',rpcDomain:'offbanks.crcfrcn.com',
+      rpcPort:443,registeredAt:8,registeredBy:_accountA,registrationId:epoch,
+    );
+    const channel=MethodChannel('citizenapp/security');
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var existing=true;
+    var signatures=0;
+    messenger.setMockMethodCallHandler(channel,(call) async {
+      final args=call.arguments as Map;
+      if (call.method=='offbankDeviceKey'){
+        expect(args['existing'],isTrue);
+        return existing ? Uint8List(65) : null;
+      }
+      expect(call.method,'offbankDeviceSign');
+      expect(args['message'],startsWith('offbank/request/v1\noffbank/resume/v1/$_accountA/$epoch\n/session\n'));
+      signatures++;
+      return Uint8List.fromList([4,5,6]);
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel,null);
+      OffbankSession.clear();
+    });
+    OffbankSession session()=>OffbankSession.forWallet(
+      directory.network.genesisHash,endpoint.cidNumber,_accountA,endpoint.origin);
+    expect(await session().restore(directory,endpoint),isTrue);
+    expect(session().active,isTrue);
+    OffbankSession.clear();
+    expect(session().active,isFalse);
+    expect(await session().restore(directory,endpoint),isTrue);
+    expect(signatures,2);
+    expect(directory.requests,2);
+    expect(directory.lastWallet,_accountA);
+    OffbankSession.clear();
+    existing=false;
+    expect(await session().restore(directory,endpoint),isFalse);
+    expect(directory.requests,2);
   });
 
   group('offbank_prefs_test', _registerPrefs);
@@ -476,5 +521,28 @@ class _SettingsDirectory extends OffbankDirectory {
               bank.fullName.toLowerCase().contains(keyword),
         )
         .toList();
+  }
+}
+
+
+class _RecoveryDirectory extends OffbankDirectory {
+  _RecoveryDirectory():super(network:testCitizenNetwork);
+  int requests=0;
+  String? lastWallet;
+
+  @override
+  Future<Map<String,dynamic>> request(OffbankNodeEndpoint endpoint,String path,String body,
+    {String? token,String? cookie,String? proof}) async {
+    requests++;
+    expect(path,'/session');
+    expect(token,isNull);
+    expect(cookie,isNull);
+    expect(proof,isNotNull);
+    final data=jsonDecode(body) as Map;
+    expect(data['resume'],isTrue);
+    expect(data['device'],hasLength(130));
+    lastWallet=data['wallet'] as String;
+    return {'status':200,'body':jsonEncode({'token':'fixture-session',
+      'expiresAtMs':DateTime.now().millisecondsSinceEpoch+60000})};
   }
 }

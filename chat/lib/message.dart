@@ -1850,7 +1850,13 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
     MessageGroupStatus? groupStatus,
   }) {
     final avatar = widget.avatarBuilder?.call(context, message.authorId);
-    final hasTail = avatar != null && message is TextMessage;
+    final hasTail = avatar != null &&
+        (message is TextMessage ||
+            message is ImageMessage ||
+            message is VideoMessage ||
+            message is AudioMessage ||
+            message is FileMessage ||
+            message.metadata?['transfer_payload'] is String);
     final gap = AppLayout.scaled(
       context,
       _avatarGap - (hasTail ? _tailWidth : 0),
@@ -1936,14 +1942,6 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
   }) {
     final showSender = widget.isGroup && !isSentByMe && (groupStatus?.isFirst ?? true);
     final theme = context.watch<ChatTheme>();
-    final tailWidth = widget.avatarBuilder == null
-        ? 0.0
-        : AppLayout.scaled(context, _tailWidth);
-    final avatarHeight = widget.avatarBuilder == null
-        ? 0.0
-        : AppLayout.scaled(context, ChatMessageListView.avatarSize);
-    final tailOnLeft =
-        isSentByMe == (Directionality.of(context) == TextDirection.rtl);
     final text = SimpleTextMessage(
       message: message,
       index: index,
@@ -1958,25 +1956,13 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
           : null,
       topWidget: showSender ? _sender(context, message.authorId) : null,
     );
-    return CustomPaint(
+    return _bubble(
+      context,
+      isSentByMe,
+      text,
       key: ValueKey('chat-text-bubble-${message.id}'),
-      painter: _ChatBubblePainter(
-        color: isSentByMe ? AppTheme.primary : const Color(0xFFF8BBD0),
-        radius: _bubbleRadius,
-        tailWidth: tailWidth,
-        tailCenter: avatarHeight / 2,
-        tailOnLeft: tailOnLeft,
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: tailOnLeft ? tailWidth : 0,
-          right: tailOnLeft ? 0 : tailWidth,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: avatarHeight),
-          child: text,
-        ),
-      ),
+      color: isSentByMe ? AppTheme.primary : const Color(0xFFF8BBD0),
+      radius: _bubbleRadius,
     );
   }
 
@@ -2031,6 +2017,8 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
       ),
       senderId: message.authorId,
       groupStatus: groupStatus,
+      bubbleColor: AppTheme.surfaceCard,
+      messageId: message.id,
     );
   }
 
@@ -2123,6 +2111,8 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
       ),
       senderId: message.authorId,
       groupStatus: groupStatus,
+      bubbleColor: AppTheme.surfaceCard,
+      messageId: message.id,
     );
   }
 
@@ -2189,12 +2179,23 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
                   ],
                 ),
               ),
+              if (isSentByMe) ...[
+                SizedBox(width: AppLayout.scaled(context, 8)),
+                TimeAndStatus(
+                  time: message.resolvedTime,
+                  status: message.resolvedStatus,
+                  showTime: false,
+                  textStyle: TextStyle(color: AppTheme.textSecondary),
+                ),
+              ],
             ],
           ),
         ),
       ),
       senderId: message.authorId,
       groupStatus: groupStatus,
+      bubbleColor: AppTheme.surfaceCard,
+      messageId: message.id,
     );
   }
 
@@ -2225,6 +2226,13 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
       ),
       senderId: message.authorId,
       groupStatus: groupStatus,
+      bubbleColor: isSentByMe
+          ? Color.alphaBlend(
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.16),
+              AppTheme.scaffoldBg,
+            )
+          : Theme.of(context).colorScheme.surface,
+      messageId: message.id,
     );
   }
 
@@ -2237,9 +2245,15 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
   }) {
     final transfer = message.metadata?['transfer_payload'];
     if (transfer is String) {
-      return _TransferCard(
-        transfer: ChatPayloadCodec.decode(transfer).transfer!,
-        isPayer: isSentByMe,
+      return _bubble(
+        context,
+        isSentByMe,
+        _TransferCard(
+          transfer: ChatPayloadCodec.decode(transfer).transfer!,
+          isPayer: isSentByMe,
+        ),
+        key: ValueKey('chat-bubble-${message.id}'),
+        color: _TransferCard.background,
       );
     }
     final packId = message.metadata?['pack_id']?.toString() ?? '';
@@ -2272,14 +2286,25 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
     Widget child, {
     String? senderId,
     MessageGroupStatus? groupStatus,
+    Color? bubbleColor,
+    String? messageId,
   }) {
+    final content = bubbleColor == null
+        ? child
+        : _bubble(
+            context,
+            isSentByMe,
+            child,
+            key: ValueKey('chat-bubble-$messageId'),
+            color: bubbleColor,
+          );
     final showSender =
         widget.isGroup &&
         !isSentByMe &&
         senderId != null &&
         (groupStatus?.isFirst ?? true);
     if (!showSender) {
-      return child;
+      return content;
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -2292,8 +2317,55 @@ class _ChatMessageListViewState extends State<ChatMessageListView> {
           ),
           child: _sender(context, senderId),
         ),
-        child,
+        content,
       ],
+    );
+  }
+
+  Widget _bubble(
+    BuildContext context,
+    bool isSentByMe,
+    Widget child, {
+    required Key key,
+    required Color color,
+    Radius? radius,
+  }) {
+    final hasAvatar = widget.avatarBuilder != null;
+    final tailWidth = hasAvatar ? AppLayout.scaled(context, _tailWidth) : 0.0;
+    final avatarHeight = hasAvatar
+        ? AppLayout.scaled(context, ChatMessageListView.avatarSize)
+        : 0.0;
+    final tailOnLeft =
+        isSentByMe == (Directionality.of(context) == TextDirection.rtl);
+    return CustomPaint(
+      key: key,
+      painter: radius == null
+          ? null
+          : _ChatBubblePainter(
+              color: color,
+              radius: radius,
+              tailWidth: tailWidth,
+              tailCenter: avatarHeight / 2,
+              tailOnLeft: tailOnLeft,
+            ),
+      foregroundPainter: radius != null || !hasAvatar
+          ? null
+          : _ChatBubblePainter(
+              color: color,
+              tailWidth: tailWidth,
+              tailCenter: avatarHeight / 2,
+              tailOnLeft: tailOnLeft,
+            ),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: tailOnLeft ? tailWidth : 0,
+          right: tailOnLeft ? 0 : tailWidth,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: avatarHeight),
+          child: child,
+        ),
+      ),
     );
   }
 
@@ -2462,14 +2534,14 @@ class _ChatDisplayPainter extends CustomPainter {
 class _ChatBubblePainter extends CustomPainter {
   const _ChatBubblePainter({
     required this.color,
-    required this.radius,
+    this.radius,
     required this.tailWidth,
     required this.tailCenter,
     required this.tailOnLeft,
   });
 
   final Color color;
-  final Radius radius;
+  final Radius? radius;
   final double tailWidth;
   final double tailCenter;
   final bool tailOnLeft;
@@ -2482,7 +2554,10 @@ class _ChatBubblePainter extends CustomPainter {
       tailOnLeft ? size.width : size.width - tailWidth,
       size.height,
     );
-    final body = Path()..addRRect(RRect.fromRectAndRadius(rect, radius));
+    final radius = this.radius;
+    final body = radius == null
+        ? Path()
+        : (Path()..addRRect(RRect.fromRectAndRadius(rect, radius)));
     final paint = Paint()..color = color;
     if (tailWidth == 0) {
       canvas.drawPath(body, paint);
@@ -2491,18 +2566,23 @@ class _ChatBubblePainter extends CustomPainter {
 
     final direction = tailOnLeft ? 1.0 : -1.0;
     final edge = tailOnLeft ? rect.left : rect.right;
-    final tip = tailOnLeft ? 0.0 : size.width;
-    final rounding = tailWidth / 4;
-    final inset = edge + direction * rounding;
-    final shoulder = tip + direction * rounding;
-    final halfBase = tailWidth * 1.15;
+    // 原生聚合弹窗的圆肩和圆尖用同一尺度缩到头像旁，收发方向镜像。
+    double x(double offset) => edge + direction * tailWidth * offset;
+    double y(double offset) => tailCenter + tailWidth * offset;
     final tail = Path()
-      ..moveTo(inset, tailCenter - halfBase)
-      ..lineTo(shoulder, tailCenter - rounding)
-      ..quadraticBezierTo(tip, tailCenter, shoulder, tailCenter + rounding)
-      ..lineTo(inset, tailCenter + halfBase)
+      ..moveTo(x(0.2), y(-1.28))
+      ..lineTo(x(0), y(-1.28))
+      ..cubicTo(x(0), y(-1.04), x(-0.12), y(-0.91), x(-0.28), y(-0.73))
+      ..lineTo(x(-0.89), y(-0.22))
+      ..cubicTo(x(-1.04), y(-0.10), x(-1.04), y(0.10), x(-0.89), y(0.22))
+      ..lineTo(x(-0.28), y(0.73))
+      ..cubicTo(x(-0.12), y(0.91), x(0), y(1.04), x(0), y(1.28))
+      ..lineTo(x(0.2), y(1.28))
       ..close();
-    canvas.drawPath(Path.combine(PathOperation.union, body, tail), paint);
+    canvas.drawPath(
+      radius == null ? tail : Path.combine(PathOperation.union, body, tail),
+      paint,
+    );
   }
 
   @override
@@ -2537,6 +2617,9 @@ class _TransferCard extends StatelessWidget {
   final WalletTransferReference transfer;
   final bool isPayer;
 
+  static Color get background =>
+      Color.alphaBlend(AppTheme.primary.withAlpha(26), AppTheme.surfaceCard);
+
   @override
   Widget build(BuildContext context) => WalletTransferRecordBuilder(
     transfer: transfer,
@@ -2546,10 +2629,7 @@ class _TransferCard extends StatelessWidget {
       return SizedBox(
         width: AppLayout.scaled(context, 234),
         child: Material(
-          color: Color.alphaBlend(
-            AppTheme.primary.withAlpha(26),
-            AppTheme.surfaceCard,
-          ),
+          color: background,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
             side: BorderSide(color: AppTheme.primary.withAlpha(56)),

@@ -187,11 +187,12 @@ private class LaunchArtwork(context: Context, private val onFirstDraw: () -> Uni
 }
 
 // 清算行设备会话只使用 AndroidKeyStore 内不可导出的签名密钥。
-private fun offbankDeviceKey(scope: String): java.security.KeyStore.PrivateKeyEntry {
+private fun offbankDeviceKey(scope: String, existingOnly: Boolean): java.security.KeyStore.PrivateKeyEntry {
     require(scope.matches(Regex("[0-9a-f]{64}")))
     val alias = "citizenapp.offbank.$scope"
     val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     if (!store.containsAlias(alias)) {
+        check(!existingOnly)
         java.security.KeyPairGenerator.getInstance("EC", "AndroidKeyStore").apply {
             initialize(android.security.keystore.KeyGenParameterSpec.Builder(
                 alias, android.security.keystore.KeyProperties.PURPOSE_SIGN
@@ -491,7 +492,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "offbankDeviceKey", "offbankDeviceSign" -> {
                         try {
                             val scope = call.argument<String>("scope") ?: error("缺少密钥用途")
-                            val key = offbankDeviceKey(scope)
+                            val key = offbankDeviceKey(scope, call.argument<Boolean>("existing") == true || call.method == "offbankDeviceSign")
                             if (call.method == "offbankDeviceSign") {
                                 val message = call.argument<String>("message")?.toByteArray(Charsets.UTF_8)
                                     ?: error("缺少签名原文")

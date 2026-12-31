@@ -1792,11 +1792,11 @@ String reviewStoredAuthorization(String payload,String genesis,String wallet,Str
 String offbankDigest(String text) => crypto.sha256.convert(utf8.encode(text)).toString();
 
 /// 只公开设备公钥和签名，密钥由系统按链、机构及钱包隔离。
-Future<String> offbankDevice(String scope, {String? message}) async {
+Future<String> offbankDevice(String scope, {String? message, bool existing = false}) async {
   const channel = MethodChannel('citizenapp/security');
   final bytes = await channel.invokeMethod<Uint8List>(
     message == null ? 'offbankDeviceKey' : 'offbankDeviceSign',
-    {'scope': scope, if (message != null) 'message': message},
+    {'scope': scope, if (message != null) 'message': message, if (existing) 'existing': true},
   );
   if (bytes == null || bytes.isEmpty || (message == null && bytes.length != 65)) {
     throw StateError('本机清算会话密钥不可用');

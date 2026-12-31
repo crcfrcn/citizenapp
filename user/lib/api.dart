@@ -112,7 +112,29 @@ abstract class _UserTransport with MembershipClient {
       throw http.ClientException('服务客户端已关闭');
     }
     await session.validateCurrent();
-    return decodeServiceResponse(response);
+    if (path != '/membergate/status') return decodeServiceResponse(response);
+    String? parseCode;
+    String? errorCode;
+    try {
+      return decodeServiceResponse(
+        response,
+        onParseFailure: (code) => parseCode = code,
+      );
+    } on SquareApiException catch (error) {
+      errorCode = error.errorCode;
+      rethrow;
+    } finally {
+      AppLog.chatPicker(
+        'attachment_picker_http',
+        request: (
+          route: '/api/citizenserve/membergate/status',
+          operation: 'attachmentAuthorization',
+          status: response.statusCode,
+          code: parseCode ?? errorCode,
+          parse: parseCode != null,
+        ),
+      );
+    }
   }
 
   @protected

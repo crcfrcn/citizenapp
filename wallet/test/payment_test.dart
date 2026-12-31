@@ -105,6 +105,12 @@ void _registerPayment() {
       finality: CitizenBlockFinality.finalized,
     ),
     getStorage: (block, key) async {
+      final runtime=await TestSdkBoundary.offbankRuntimeContext(block);
+      final epochKey=runtime.storageKey('Offbank','RegistrationId');
+      if (key.length>=epochKey.length &&
+          List.generate(epochKey.length,(i)=>key[i]==epochKey[i]).every((same)=>same)) {
+        return Uint8List.fromList(List.filled(32,4));
+      }
       if (key.length >= 32 &&
           [1, 2].any((n) => key.skip(key.length - 32).every((b) => b == n))) {
         return Uint8List(16);

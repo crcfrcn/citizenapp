@@ -35,6 +35,7 @@ class OffbankNodeEndpoint {
     required this.rpcPort,
     required this.registeredAt,
     required this.registeredBy,
+    this.registrationId,
   });
 
   final String cidNumber;
@@ -43,6 +44,7 @@ class OffbankNodeEndpoint {
   final int rpcPort;
   final int registeredAt;
   final String registeredBy;
+  final String? registrationId;
 
   String get origin => _offbankOrigin(rpcDomain, rpcPort);
 
@@ -52,7 +54,8 @@ class OffbankNodeEndpoint {
       rpcDomain == other.rpcDomain &&
       rpcPort == other.rpcPort &&
       registeredAt == other.registeredAt &&
-      registeredBy == other.registeredBy;
+      registeredBy == other.registeredBy &&
+      registrationId == other.registrationId;
 }
 
 /// 节点来自已验证区块。名称只供展示，不参与路由或授权。 / The node comes from the verified block. The name is for display only, and does not participate in routing or authorization.
@@ -251,13 +254,15 @@ class OffbankDirectory {
       throw StateError('清算行端点已变化');
     }
     final sdk = _chain;
-    if (sdk == null) throw StateError('银行安全传输不可用');
+    final epoch = latest.registrationId;
+    if (sdk == null || epoch == null) throw StateError('银行登记代次不可用');
     final raw = await sdk.offbankRequest(jsonEncode({
       'identity': {
         'genesisHash': network.genesisHash.replaceFirst(RegExp(r'^0x'), ''),
         'offbankCid': endpoint.cidNumber,
         'peerId': endpoint.peerId,
       },
+      'registrationId': epoch,
       'domain': endpoint.rpcDomain,
       'port': endpoint.rpcPort,
       'path': path,
@@ -284,7 +289,16 @@ class OffbankDirectory {
     ]);
     final raw = await _getStorage(finalized, key);
     if (raw == null || raw.isEmpty) return null;
-    return _decodeEndpoint(cidNumber, raw);
+    final generation = await _getStorage(finalized, _registrationKey(runtime,cidNumber));
+    return _decodeEndpoint(cidNumber,raw,_registrationId(generation));
+  }
+
+  Uint8List _registrationKey(CitizenRuntimeContext runtime,String cid) =>
+      runtime.storageKey('Offbank','RegistrationId',[Uint8List.fromList(utf8.encode(cid))]);
+
+  String _registrationId(Uint8List? raw) {
+    if (raw==null || raw.length!=32) throw const FormatException('清算行缺少最终登记编号');
+    return raw.map((byte)=>byte.toRadixString(16).padLeft(2,'0')).join();
   }
 
   // 同一最终块分页枚举节点并批量读取 Accounts[银行][钱包]，不受搜索页数量限制。
@@ -383,22 +397,28 @@ class OffbankDirectory {
       );
     }
     if (values.length != keys.length) throw StateError('清算行目录不完整');
-    final out = <OffbankNodeEndpoint>[];
-    for (var index = 0; index < keys.length; index++) {
-      final key = keys[index];
-      final cidNumber = _decodeBlake2MapStringKey(key);
-      final raw = values[index];
-      if (cidNumber == null || raw == null) {
-        throw const FormatException('清算行目录不完整');
-      }
-      final endpoint = _decodeEndpoint(cidNumber, raw);
-      if (endpoint == null) throw const FormatException('清算行节点无效');
+    final cids=keys.map((key)=>_decodeBlake2MapStringKey(key) ??
+      (throw const FormatException('清算行目录不完整'))).toList();
+    final epochs=<Uint8List?>[];
+    for(var offset=0;offset<cids.length;offset+=_batchSize){
+      final end=(offset+_batchSize).clamp(0,cids.length);
+      epochs.addAll(await _getStorageBatch(finalized,[
+        for(final cid in cids.sublist(offset,end)) _registrationKey(runtime,cid),
+      ]));
+    }
+    if(epochs.length!=cids.length) throw const FormatException('清算行登记编号不完整');
+    final out=<OffbankNodeEndpoint>[];
+    for(var i=0;i<cids.length;i++){
+      final raw=values[i];
+      if(raw==null) throw const FormatException('清算行目录不完整');
+      final endpoint=_decodeEndpoint(cids[i],raw,_registrationId(epochs[i]));
+      if(endpoint==null) throw const FormatException('清算行节点无效');
       out.add(endpoint);
     }
     return out;
   }
 
-  OffbankNodeEndpoint? _decodeEndpoint(String cidNumber, Uint8List raw) {
+  OffbankNodeEndpoint? _decodeEndpoint(String cidNumber,Uint8List raw,String registrationId) {
     var offset = 0;
     final (peerId, peerNext) = _readUtf8Vec(raw, offset, maxLength: 64);
     if (peerId == null) return null;
@@ -422,6 +442,7 @@ class OffbankDirectory {
       rpcPort: port,
       registeredAt: registeredAt,
       registeredBy: registeredBy,
+      registrationId: registrationId,
     );
   }
 

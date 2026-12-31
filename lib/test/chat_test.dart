@@ -330,12 +330,14 @@ void main() {
       find.byType(ChatConversationPage),
     );
     expect(service.requests, 0);
+    await setChatLightData(_ownerUserId, null);
+    expect(MembershipAccess.currentSession?.accountId, page.accountId);
     await expectLater(
       page.runtime.prepareAttachmentForUser(
         userId: _ownerUserId,
         accountId: page.accountId,
       ),
-      throwsA(isA<SquareApiException>()),
+      throwsA(same(service.failure)),
     );
     expect(service.requests, 1);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2682,6 +2684,7 @@ class _ChatMembergateApi extends SquareApiClient {
 }
 
 class _AttachmentOnlySubscription implements SubscriptionService {
+  final failure = const SquareApiException('附件会员不可用', statusCode: 503);
   int requests = 0;
   @override
   Future<SquareResourceAuthorization> authorizeResources(
@@ -2689,7 +2692,7 @@ class _AttachmentOnlySubscription implements SubscriptionService {
     bool forceRefresh = false,
   }) async {
     requests++;
-    throw const SquareApiException('附件会员不可用', statusCode: 503);
+    throw failure;
   }
 
   @override
