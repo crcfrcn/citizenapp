@@ -937,12 +937,17 @@ class AttachmentVault {
   }
 
   /// 读写前核对规范路径和已有父项；不得先创建越界目录再检查。 / Check the specification path and the existing parent item before reading and writing; do not create a cross-border directory before checking.
-  static Future<void> _requireCachePath(File target) async {
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      final root = await SystemProtectedStorage.prepareChatDataDirectory();
-      if (!target.path.startsWith(root.path + Platform.pathSeparator)) {
-        throw StateError('附件缓存必须归聊天系统保护目录');
-      }
+  static Future<void> _requireCachePath(
+    File target, {
+    Directory? protectedRoot,
+  }) async {
+    final root = protectedRoot ??
+        (Platform.environment.containsKey('FLUTTER_TEST')
+            ? null
+            : await SystemProtectedStorage.prepareChatDataDirectory());
+    if (root != null &&
+        !target.path.startsWith(root.path + Platform.pathSeparator)) {
+      throw StateError('附件缓存必须归聊天系统保护目录');
     }
     var parent = target.parent;
     while (true) {
@@ -960,11 +965,42 @@ class AttachmentVault {
   }
 
   static Future<bool> hasCache(String cachePath) async {
-    final target = _cacheTarget(cachePath);
-    await _requireCachePath(target);
+    return _hasCacheFile(_cacheTarget(cachePath));
+  }
+
+  static Future<bool> _hasCacheFile(
+    File target, {
+    Directory? protectedRoot,
+  }) async {
+    await _requireCachePath(target, protectedRoot: protectedRoot);
     final type = await FileSystemEntity.type(target.path, followLinks: false);
-    if (type == FileSystemEntityType.link) throw StateError('附件缓存拒绝文件链接');
+    if (type == FileSystemEntityType.link) {
+      throw StateError('附件缓存拒绝文件链接');
+    }
     return type == FileSystemEntityType.file;
+  }
+
+  /// 在当前绑定租约内对整批缓存执行一次系统保护检查，再逐项校验路径与长度。
+  static Future<List<int?>> cachedLengths(List<String> paths) async {
+    if (paths.isEmpty) return const [];
+    Directory? root;
+    try {
+      root = await SystemProtectedStorage.prepareChatDataDirectory();
+    } on MissingPluginException {
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) rethrow;
+    }
+    final lengths = <int?>[];
+    for (final path in paths) {
+      try {
+        final file = _cacheTarget(path);
+        final present = await _hasCacheFile(file, protectedRoot: root);
+        lengths.add(present ? await file.length() : null);
+      } catch (_) {
+        // 单项文件失效时保留该项占位，继续检查同批其它附件。
+        lengths.add(null);
+      }
+    }
+    return lengths;
   }
 
   static Future<File> cache({

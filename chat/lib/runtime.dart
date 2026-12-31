@@ -4264,7 +4264,13 @@ class ChatRuntime {
     required String conversationId,
     required List<ChatContent> contents,
   }) async {
-    if (contents.isEmpty) {
+    final media = contents
+        .where(
+          (content) =>
+              content.isMedia && (content.attachmentId?.isNotEmpty ?? false),
+        )
+        .toList(growable: false);
+    if (media.isEmpty) {
       return const <String, String>{};
     }
     try {
@@ -4273,37 +4279,25 @@ class ChatRuntime {
       final bindingToken = await _store.captureBindingFenceToken(
         _bindingForAccount(account),
       );
+      // 整树保护由批量读取在租约内执行一次；外层继续检查根、租约和绑定。
       final paths = await _runBindingFileMutation(bindingToken, () async {
         final cacheDirectory = await _attachmentDirectoryForToken(bindingToken);
-        final plainDirectory = await _plainDirectoryForBinding(bindingToken);
-
-        final paths = <String, String>{};
-        // 每项只读系统保护缓存，复核当前公开绑定和明文大小。 / Each read-only system protects the cache and reviews the current public binding and plaintext size.
-        for (final content in contents) {
-          final attachmentId = content.attachmentId ?? '';
-          if (!content.isMedia || attachmentId.isEmpty) {
-            continue;
-          }
-          try {
-            final cached = await ChatFlow.readCachedAttachment(
+        final candidatePaths = [
+          for (final content in media)
+            ChatFlow.attachmentCachePath(
               conversationId: conversationId,
-              attachmentId: attachmentId,
+              attachmentId: content.attachmentId!,
               fileName: content.fileName ?? '',
-              contentType: content.mime ?? 'application/octet-stream',
-              clearByteSize: content.byteSize ?? 0,
               cacheDirectory: cacheDirectory,
-              plainDirectory: plainDirectory,
-            );
-            final path = cached?.filePath;
-            if (path != null && path.isNotEmpty) {
-              paths[attachmentId] = path;
-            }
-          } catch (_) {
-            // 单个缓存损坏或仍未完整到达时跳过该项，不能拖累同批其它媒体。 / Skip the item when a single cache is damaged or has not arrived completely, and do not drag down the same batch of other media.
-          }
-        }
-        return Map<String, String>.unmodifiable(paths);
-      }, gateOperation: 'cached_media');
+            ),
+        ];
+        final lengths = await AttachmentVault.cachedLengths(candidatePaths);
+        return Map<String, String>.unmodifiable({
+          for (var i = 0; i < media.length; i++)
+            if (lengths[i] == (media[i].byteSize ?? 0))
+              media[i].attachmentId!: candidatePaths[i],
+        });
+      }, verifyTree: false, gateOperation: 'cached_media');
       // 进页只解析本机路径。入站事件负责自动补取，用户点原附件可主动重试。
       return paths;
     } catch (_) {
@@ -6620,20 +6614,44 @@ class ChatRuntime {
             for (var page = 0; page < 32; page++) {
               await _requireMailboxCurrent(account, generation, epoch);
               final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+              final dispatch = timer == null || notices.isEmpty
+                  ? null
+                  : 'mailbox:$key:${started.microsecondsSinceEpoch}:$page';
               for (final notice in notices) {
                 chatMessageTrace(notice, 'mailbox_fetch_start', 'ok',
+                    dispatchId: dispatch,
                     elapsedMicros: 0);
               }
-              final batch = await transport.fetchMailbox(cursor: cursor);
+              late final ChatMailboxPage batch;
+              try {
+                batch = dispatch != null && transport is ChatConnection
+                    ? await transport.fetchMailbox(
+                        cursor: cursor,
+                        mailboxTrace: dispatch,
+                      )
+                    : await transport.fetchMailbox(cursor: cursor);
+              } catch (error) {
+                if (dispatch != null) {
+                  chatMessageTrace(
+                    dispatch,
+                    'mailbox_fetch_failed',
+                    chatDiagnosticCode(error),
+                    elapsedMicros: timer!.elapsedMicroseconds,
+                  );
+                }
+                rethrow;
+              }
               final items = batch.messages;
               firstFailure ??= batch.blocked;
               if (timer != null) {
                 for (final message in items) {
                   chatMessageTrace(message.messageId, 'mailbox_fetch_end', 'ok',
+                      dispatchId: dispatch,
                       elapsedMicros: timer.elapsedMicroseconds);
                 }
                 for (final notice in notices) {
                   chatMessageTrace(notice, 'mailbox_fetch_end', 'ok',
+                      dispatchId: dispatch,
                       elapsedMicros: timer.elapsedMicroseconds);
                 }
               }
@@ -6845,6 +6863,11 @@ class ChatRuntime {
   ) async {
     final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
     var code = 'ok';
+    if (timer != null) {
+      for (final id in ids) {
+        chatMessageTrace(id, 'mailbox_ack_start', 'ok');
+      }
+    }
     try {
       await transport.acknowledgeMailbox(ids);
     } catch (error) {
@@ -6886,9 +6909,14 @@ class ChatRuntime {
       if (_mailboxMessageReceipts.contains(receiptKey)) {
         return [item.messageId];
       }
+      Stopwatch? verifyTimer;
       try {
         final context = await _readyContext(account);
         // 原生操作和 Isar 写入各自复核当前绑定，网络不能占用文件租约。 / Native operations and Isar write to review the current binding, and the network cannot occupy the file lease.
+        if (AppLog.diagnosticsEnabled) {
+          verifyTimer = Stopwatch()..start();
+          chatMessageTrace(item.messageId, 'inbound_verify_start', 'ok');
+        }
         final processed = await _processMailboxMessage(
           context,
           item.senderUserId,
@@ -6899,11 +6927,16 @@ class ChatRuntime {
         if (processed.waitingForGroup && !accepted.contains(item.messageId)) {
           const error = ChatConnectionException('group_pending');
           onFailure?.call(error);
-          chatMessageTrace(item.messageId, 'inbound_wait', error.code);
+          chatMessageTrace(item.messageId, 'inbound_wait', error.code,
+              elapsedMicros: verifyTimer?.elapsedMicroseconds);
           return const [];
         }
         if (!accepted.contains(item.messageId)) {
           throw StateError('聊天密文尚无本机精确持久收据');
+        }
+        if (verifyTimer != null) {
+          chatMessageTrace(item.messageId, 'inbound_verify_store_end', 'ok',
+              elapsedMicros: verifyTimer.elapsedMicroseconds);
         }
         for (final id in accepted) {
           _mailboxMessageReceipts.add('${account.accountId}|$id');
@@ -6922,7 +6955,8 @@ class ChatRuntime {
         // ACK 的唯一条件是密文已经成功验密并写入本机。格式、身份、OpenMLS、附件或 / The only condition for ACK is that the cidtext has been successfully verified and written to the local machine. Format, identity, OpenMLS, attachment or
         // ChatIsar 任一失败都保留服务端副本到后续重试/七天 TTL；禁止永久丢消息。 / On any ChatIsar failure, retain the server copy for a later retry or until its seven-day TTL expires; never permanently lose the message.
         final code = chatDiagnosticCode(error);
-        chatMessageTrace(item.messageId, 'inbound_consume', code);
+        chatMessageTrace(item.messageId, 'inbound_consume', code,
+            elapsedMicros: verifyTimer?.elapsedMicroseconds);
         if (transport.lastRealtimeDiagnosticCode != code) {
           final stage = error is MlsException
               ? error.diagnosticOperation

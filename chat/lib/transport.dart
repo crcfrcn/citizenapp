@@ -501,6 +501,7 @@ final class _PendingCommand<T> {
     required this.decode,
     required this.background,
     this.messageId,
+    this.mailboxTrace,
   });
 
   final Uint8List bytes;
@@ -509,6 +510,7 @@ final class _PendingCommand<T> {
   final T Function(frame_protocol.ChatFrame frame) decode;
   final bool background;
   final String? messageId;
+  final String? mailboxTrace;
   final Completer<T> completer = Completer<T>();
   Timer? deadline;
   bool sent = false;
@@ -839,19 +841,22 @@ final class ChatConnection
       );
       _commands.removeAt(0);
       current.deadline?.cancel();
-      current.completer.completeError(
-        ChatConnectionException(
-          _serverFailureCodes.contains(frame.failure.code)
-              ? frame.failure.code
-              : 'server_failure',
-        ),
-      );
+      final code = _serverFailureCodes.contains(frame.failure.code)
+          ? frame.failure.code
+          : 'server_failure';
+      if (current.mailboxTrace case final reference?) {
+        chatMessageTrace(reference, 'mailbox_frame_reply', code);
+      }
+      current.completer.completeError(ChatConnectionException(code));
       _dispatchNext();
       return;
     }
     if (!current.accept(frame)) {
       _disconnectSafely('realtime_response_mismatch');
       return;
+    }
+    if (current.mailboxTrace case final reference?) {
+      chatMessageTrace(reference, 'mailbox_frame_reply', 'ok');
     }
     _access?.finishResources(
       current.resource,
@@ -881,6 +886,7 @@ final class ChatConnection
     required frame_protocol.ChatFrame frame,
     required bool Function(frame_protocol.ChatFrame frame) accept,
     required T Function(frame_protocol.ChatFrame frame) decode,
+    String? mailboxTrace,
   }) async {
     await connect();
     if (_commands.length >= _maximumQueuedCommands) {
@@ -905,6 +911,7 @@ final class ChatConnection
       messageId: frame.hasSendMessage() && AppLog.diagnosticsEnabled
           ? frame.sendMessage.message.messageId
           : null,
+      mailboxTrace: mailboxTrace,
     );
     final command = pending as _PendingCommand<Object?>;
     // 当前命令仍独占响应；用户命令只越过尚未取得队头的补收与 ACK。 / The current command still responds exclusively; the user's command only crosses the replenishment and ACK that has not yet been obtained.
@@ -956,6 +963,9 @@ final class ChatConnection
       command.resource?.sent();
       sending = true;
       _socket!.add(bytes);
+      if (command.mailboxTrace case final reference?) {
+        chatMessageTrace(reference, 'mailbox_frame_sent', 'ok');
+      }
       if (command.messageId case final messageId?) {
         chatMessageTrace(messageId, 'frame_sent', 'ok');
       }
@@ -1295,8 +1305,13 @@ final class ChatConnection
   }
 
   @override
-  Future<ChatMailboxPage> fetchMailbox({String? cursor}) async {
+  Future<ChatMailboxPage> fetchMailbox({
+    String? cursor,
+    // 通知仅通过脱敏诊断引用关联实际收发，不进入 WSS 帧。
+    String? mailboxTrace,
+  }) async {
     final page = await _command<frame_protocol.MessageBatch>(
+      mailboxTrace: mailboxTrace,
       frame: frame_protocol.ChatFrame()
         ..syncMessages = (frame_protocol.SyncMessages()
           ..limit = 100
