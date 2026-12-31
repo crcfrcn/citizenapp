@@ -98,41 +98,45 @@ class OffbankSession {
   int _expires = 0, _absolute = 0, _generation = 0;
   String? _token;
   Future<void>? _rotating;
+  Future<void> Function()? _pendingLogin;
   int get _now => DateTime.now().millisecondsSinceEpoch;
   bool get active => _token != null && _expires > _now && _absolute > _now;
   void _reset() {
     _generation++;
     _token = null;
+    _pendingLogin = null;
     _expires = 0;
     _absolute = 0;
   }
 
-  Future<Map<String, dynamic>> _post(
-    HttpClient client,
-    Map<String, Object> body, {
-    String? token,
-    List<Cookie>? cookies,
-  }) async {
-    final req = await client
-        .postUrl(Uri.parse(origin).resolve('/session'))
-        .timeout(const Duration(seconds: 10));
-    req.followRedirects = false;
-    req.headers.contentType = ContentType.json;
-    if (token != null) {
-      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+  OffbankDirectory? _directory;
+  OffbankNodeEndpoint? _endpoint;
+  String get _scope => offbankDigest('$genesis/$offbank/$wallet');
+
+  Future<Map<String, dynamic>> _request(
+    String path, String body, {String? token, String? cookie, String? loginId}
+  ) async {
+    final directory = _directory;
+    final endpoint = _endpoint;
+    if (directory == null || endpoint == null) throw StateError('银行端点未核验');
+    final generation = _generation;
+    final credential = token ?? loginId;
+    String? proof;
+    if (credential != null) {
+      final now = _now;
+      final random = Random.secure();
+      final nonce = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      final signature = await offbankDevice(_scope,
+        message: 'offbank/request/v1\n$credential\n$path\n${offbankDigest(body)}\n$now\n$nonce');
+      proof = '$now.$nonce.$signature';
     }
-    if (cookies != null) req.cookies.addAll(cookies);
-    final bytes = utf8.encode(jsonEncode(body));
-    req.contentLength = bytes.length;
-    req.add(bytes);
-    final response = await req.close().timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) throw const FormatException('银行会话暂不可用');
-    if (cookies != null) cookies.addAll(response.cookies);
-    final raw = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(const Duration(seconds: 15));
-    return jsonDecode(raw) as Map<String, dynamic>;
+    if (generation != _generation) throw StateError('银行会话已失效');
+    final reply = await directory.request(endpoint, path, body,
+      token: token, cookie: cookie, proof: proof);
+    if (generation != _generation) throw StateError('银行会话已失效');
+    if (reply['status'] == 401 && token != null && token == _token) _reset();
+    if (reply['status'] != 200) throw StateError('银行请求失败');
+    return reply;
   }
 
   void _install(Map<String, dynamic> response, int generation) {
@@ -162,135 +166,131 @@ class OffbankSession {
   }
 
   Future<void> _rotate() async {
-    final client = HttpClient();
     final generation = _generation;
     try {
-      _install(await _post(client, {}, token: _token), generation);
+      final reply = await _request('/session', '{}', token: _token);
+      _install(jsonDecode(reply['body'] as String) as Map<String, dynamic>, generation);
     } catch (_) {
       if (generation == _generation) _reset();
       rethrow;
-    } finally {
-      client.close(force: true);
     }
   }
 
-  Future<void> login(BuildContext context, OffbankDirectory directory) async {
+  /// 只准备链下登录签名。开户路径等原交易最终确认后才兑换会话。
+  Future<Future<void> Function()?> _prepareLogin(
+    BuildContext context, OffbankDirectory directory, OffbankNodeEndpoint endpoint,
+  ) async {
     final sdk = context.read<CitizenSdk>();
-    final revision = _generation;
-    final latest = await directory.current(wallet, offbank);
-    if (revision != _generation || !context.mounted) {
-      throw StateError('银行会话已变化');
+    if (genesis != directory.network.genesisHash || endpoint.origin != origin ||
+        endpoint.cidNumber != offbank) throw StateError('开户行或端点已变化');
+    if (_endpoint != null && !_endpoint!.sameTarget(endpoint)) _reset();
+    _directory = directory;
+    _endpoint = endpoint;
+    if (active) return null;
+    final generation = ++_generation;
+    final device = await offbankDevice(_scope);
+    if (!context.mounted || generation != _generation) return null;
+    final start = await _request('/session', jsonEncode({
+      'offbank': offbank, 'wallet': wallet, 'device': device,
+    }));
+    final challenge = jsonDecode(start['body'] as String) as Map<String, dynamic>;
+    final loginId = challenge['loginId'], ms = challenge['expiresAtMs'];
+    final cookie = start['cookie'];
+    final nonce = challenge['nonce'];
+    if (challenge.length != 4 || !fundingId(loginId) || !fundingId(nonce) ||
+        offbankDigest('offbank/device/v1\n$device\n$nonce') != loginId ||
+        cookie is! String || ms is! int || ms % 1000 != 0 ||
+        ms <= _now || ms > _now + 600000 || !context.mounted) {
+      throw const FormatException('登录请求无效');
     }
-    if (latest == null ||
-        latest.endpoint.origin != origin ||
-        genesis != directory.network.genesisHash) {
+    final doc = await sdk.parseQr(challenge['requestJson'] as String);
+    final message = offbankLoginMessage(doc,genesis,offbank,wallet,loginId as String,ms);
+    if (!context.mounted || generation != _generation) return null;
+    final signature = await signCitizenPayload(
+      signing: sdk, context: context, accountId: wallet, payload: message,
+      action: CitizenQrActions.login, expiresAtSeconds: ms ~/ 1000,
+    );
+    if (ms <= _now || generation != _generation ||
+        (doc.algorithmHint != null && doc.algorithmHint != 0 &&
+         doc.algorithmHint != (signature.length == 64 ? 1 : 2))) {
+      throw const FormatException('登录签名已失效');
+    }
+    final response = await sdk.encodeDocument(CitizenQrContent.signResponse(
+      requestId: loginId, expiresAt: BigInt.from(ms ~/ 1000),
+      signerAccountId: wallet, signature: signature,
+    ));
+    return () async {
+      final current = await directory.current(wallet,offbank);
+      if (current == null || !endpoint.sameTarget(current.endpoint) ||
+          generation != _generation || ms <= _now) {
+        throw const FormatException('登录端点或开户状态已变化');
+      }
+      final body=jsonEncode({'loginId':loginId,'responseJson':response.canonicalText});
+      for (var attempt=0; ; attempt++) {
+        try {
+          final reply=await _request('/session',body,cookie:cookie,loginId:loginId);
+          _absolute = _now + 86400000;
+          _install(jsonDecode(reply['body'] as String) as Map<String, dynamic>,generation);
+          return;
+        } catch (_) {
+          if (attempt>=3 || generation!=_generation || ms-_now<2000) rethrow;
+          // 等待本行同步最终开户结果。沿用同一个挑战，重试只生成新的设备证明。
+          await Future<void>.delayed(const Duration(seconds:2));
+        }
+      }
+    };
+  }
+
+  Future<void> login(BuildContext context, OffbankDirectory directory) async {
+    final latest = await directory.current(wallet,offbank);
+    if (!context.mounted) return;
+    if (latest == null || latest.endpoint.origin != origin) {
       throw const FormatException('开户行或端点已变化');
     }
-    if (active) return;
-    final generation = ++_generation;
-    final client = HttpClient();
-    try {
-      final cookies = <Cookie>[];
-      final challenge = await _post(client, {
-        'offbank': offbank,
-        'wallet': wallet,
-      }, cookies: cookies);
-      final loginId = challenge['loginId'], ms = challenge['expiresAtMs'];
-      if (challenge.length != 3 ||
-          !fundingId(loginId) ||
-          ms is! int ||
-          ms % 1000 != 0 ||
-          ms <= _now ||
-          ms > _now + 600000 ||
-          !context.mounted) {
-        throw const FormatException('登录请求无效');
-      }
-      final doc = await sdk.parseQr(challenge['requestJson'] as String);
-      final message = offbankLoginMessage(
-        doc,
-        genesis,
-        offbank,
-        wallet,
-        loginId as String,
-        ms,
-      );
-      if (!context.mounted) return;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('清算行登录'),
-          scrollable: true,
-          content: SelectableText(
-            '$offbank\n${citizenCc58FromAccountId(directory.network, wallet)}\n仅查询和准备办理',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('确认登录'),
-            ),
-          ],
-        ),
-      );
-      if (approved != true || !context.mounted || generation != _generation) {
+    if (active && _endpoint?.sameTarget(latest.endpoint) == true) return;
+    final pending=_pendingLogin;
+    if (pending!=null && _endpoint?.sameTarget(latest.endpoint)==true) {
+      try {
+        await pending();
         return;
+      } finally {
+        _pendingLogin=null;
       }
-      final signature = await signCitizenPayload(
-        signing: sdk,
-        context: context,
-        accountId: wallet,
-        payload: message,
-        action: CitizenQrActions.login,
-        expiresAtSeconds: ms ~/ 1000,
-      );
-      if (ms <= _now ||
-          generation != _generation ||
-          (doc.algorithmHint != null &&
-              doc.algorithmHint != 0 &&
-              doc.algorithmHint != (signature.length == 64 ? 1 : 2))) {
-        throw const FormatException('登录签名已失效');
-      }
-      final response = await sdk.encodeDocument(
-        CitizenQrContent.signResponse(
-          requestId: loginId,
-          expiresAt: BigInt.from(ms ~/ 1000),
-          signerAccountId: wallet,
-          signature: signature,
-        ),
-      );
-      final check = await directory.current(wallet, offbank);
-      if (check == null ||
-          !latest.endpoint.sameTarget(check.endpoint) ||
-          generation != _generation) {
-        throw const FormatException('登录端点已变化');
-      }
-      _absolute = _now + 86400000;
-      _install(
-        await _post(client, {
-          'loginId': loginId,
-          'responseJson': response.canonicalText,
-        }, cookies: cookies),
-        generation,
-      );
-    } finally {
-      client.close(force: true);
     }
+    final confirmed = await showDialog<bool>(
+      context:context,
+      builder:(dialog)=>AlertDialog(
+        title:const Text('清算行登录'),
+        content:SelectableText('$offbank\n${citizenCc58FromAccountId(directory.network,wallet)}\n仅查询和准备办理'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('取消')),
+          FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('确认登录')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final finish=await _prepareLogin(context,directory,latest.endpoint);
+    if (finish!=null) await finish();
   }
+
 }
 
 /// 最终块登记的节点提供 host 和端口，银行请求统一使用独立 HTTPS 源站。
 class OffbankRpc {
   OffbankRpc(this.origin, {this.session, HttpClient Function()? client})
-    : _client = client ?? (() => HttpClient()) {
+    : _client = client, _directory = null, _endpoint = null {
     _validateOrigin(origin);
   }
   final String origin;
   final OffbankSession? session;
   BigInt frozen = BigInt.zero;
-  final HttpClient Function() _client;
+  final HttpClient Function()? _client;
+  final OffbankDirectory? _directory;
+  final OffbankNodeEndpoint? _endpoint;
+
+  OffbankRpc.verified(OffbankDirectory directory, OffbankNodeEndpoint endpoint)
+    : origin = endpoint.origin, session = null, _client = null, _directory = directory, _endpoint = endpoint;
+
 
   Future<BigInt> queryBalance(String offbankCid, String accountId) async {
     if (!isCitizenAccountId(accountId) || offbankCid.isEmpty) {
@@ -524,7 +524,27 @@ class OffbankRpc {
       }
     }
     final token = await current?.bearer();
-    final client = _client();
+    final body = jsonEncode({'jsonrpc':'2.0','id':1,'method':method,'params':params});
+    final clientFactory = _client;
+    if (clientFactory == null) {
+      final directory=_directory;
+      final endpoint=_endpoint;
+      if (current==null && (directory==null || endpoint==null)) {
+        throw StateError('缺少已核验清算行端点');
+      }
+      final reply = current != null
+          ? await current._request('/',body,token:token)
+          : await directory!.request(endpoint!,'/',body);
+      if (reply['status'] == 401 && current != null && current._token == token) {
+        current._reset();
+      }
+      if (reply['status'] != 200) throw StateError('银行请求失败');
+      if (current != null && (!current.active || current._token != token)) {
+        throw StateError('银行会话已失效');
+      }
+      return result(reply['body'] as String);
+    }
+    final client = clientFactory();
     try {
       final uri = Uri.parse(origin).resolve('/');
       final req = await client
@@ -538,14 +558,7 @@ class OffbankRpc {
       if (current != null && (!current.active || current._token != token)) {
         throw StateError('银行会话已失效');
       }
-      final bytes = utf8.encode(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': 1,
-          'method': method,
-          'params': params,
-        }),
-      );
+      final bytes = utf8.encode(body);
       if (bytes.length > 65536) throw const FormatException('银行请求过大');
       req.contentLength = bytes.length;
       req.add(bytes);
@@ -2010,7 +2023,7 @@ class _DepositFormState extends State<_DepositForm> {
               )
             : Text(
                 widget.opening
-                    ? '确认开户'
+                    ? '开户并登录本行'
                     : Language.of(context).walletConfirmDeposit,
               ),
       ),
@@ -2073,6 +2086,16 @@ class _DepositFormState extends State<_DepositForm> {
           : await sdk.getFeeSnapshot(amountFen: amountFen);
       if (!mounted) return;
       setState(() => _depositFeeFen = fees.feeFen);
+      Future<void> Function()? finishLogin;
+      if (widget.opening) {
+        final endpoint = widget.offbank.endpoint;
+        final session = OffbankSession.forWallet(
+          widget.directory.network.genesisHash,cid,widget.accountId,endpoint.origin,
+        );
+        finishLogin = await session._prepareLogin(context,widget.directory,endpoint);
+        if (!mounted) return;
+        if (finishLogin == null) throw StateError('开户登录签署未完成');
+      }
       final chain = OnchainOffbankChain(transactions: sdk);
       final hash = await chain.submit(
         context,
@@ -2081,6 +2104,21 @@ class _DepositFormState extends State<_DepositForm> {
         cid,
         amount: amountFen,
       );
+      if (finishLogin != null) {
+        try {
+          await finishLogin();
+        } catch (_) {
+          // 链上已开户，保留本次会话兑换闭包，重入时只重试登录。
+          final session = OffbankSession.forWallet(widget.directory.network.genesisHash,
+            cid,widget.accountId,widget.offbank.endpoint.origin);
+          session._pendingLogin=finishLogin;
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('已开户，登录待重试')));
+            Navigator.pop(context,true);
+          }
+          return;
+        }
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

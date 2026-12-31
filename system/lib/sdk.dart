@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, debugPrintSynchronously;
 import 'dart:ffi' as native;
@@ -1788,6 +1789,21 @@ String reviewStoredAuthorization(String payload,String genesis,String wallet,Str
   return '${fields['recipient_kind']} ${fields['recipient_cid_number']}\n${fields['recipient_account_id']}\n每次 ${fields['amount_yuan']} · 手续费上限 ${fields['max_fee_yuan']}\n银行不限制扣款次数、周期和累计金额';
 }
 
+String offbankDigest(String text) => crypto.sha256.convert(utf8.encode(text)).toString();
+
+/// 只公开设备公钥和签名，密钥由系统按链、机构及钱包隔离。
+Future<String> offbankDevice(String scope, {String? message}) async {
+  const channel = MethodChannel('citizenapp/security');
+  final bytes = await channel.invokeMethod<Uint8List>(
+    message == null ? 'offbankDeviceKey' : 'offbankDeviceSign',
+    {'scope': scope, if (message != null) 'message': message},
+  );
+  if (bytes == null || bytes.isEmpty || (message == null && bytes.length != 65)) {
+    throw StateError('本机清算会话密钥不可用');
+  }
+  return bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+}
+
 /// 动作 1 只签银行原会话，业务 App 的登录不授权银行访问。
 Uint8List offbankLoginMessage(CitizenQrDocument doc,String genesis,String offbank,
     String wallet,String id,int expiresAtMs) {
@@ -3516,6 +3532,10 @@ class CitizenSdk implements CitizenOnchainTransfers {
     }
     return value;
   }
+
+  /// 资金数据经 SDK 验证的 TLS 通道发送，平台返回原始响应。
+  Future<String> offbankRequest(String request) async =>
+      await _call('offbankRequest', {'request': request}) as String;
 
   Future<CitizenPreparedTransaction> prepareOffbank({
     required OffbankOperation operation,

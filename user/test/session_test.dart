@@ -21,6 +21,7 @@ import 'package:citizen_user/user.dart'
     show
         AccountSecurityService,
         AppBindingReceipt,
+        CitizenServeChatAccess,
         CurrentUser,
         CurrentUserContext,
         DeviceBindingSigner,
@@ -1831,6 +1832,13 @@ void suite93() {
 
 class _UnusedChatSecurity implements AccountSecurityService {
   @override
+  final revision = ValueNotifier<int>(0);
+
+  _UnusedChatSecurity() {
+    addTearDown(revision.dispose);
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw StateError('unexpected security operation');
 }
@@ -1845,20 +1853,134 @@ class _ChatSessionFixture extends SquareSessionProvider {
   _ChatSessionFixture(
     SquareApiClient client,
     FakeMlsAuthentication source,
-    this.session,
-  ) : super(
-        accountSecurity: _UnusedChatSecurity(),
-        currentUserContext: _UnusedChatCurrent(),
+    this.session, {
+    AccountSecurityService? security,
+    CurrentUserContext? current,
+  }) : super(
+        accountSecurity: security ?? _UnusedChatSecurity(),
+        currentUserContext: current ?? _UnusedChatCurrent(),
         // 与本用例冻结的已注册会话一致，仍由原断言验证迟到许可被拒绝。 / Consistent with the registered session frozen in this use case, the late license is still rejected by the original assertions verification.
         client: client,
         authentication: source,
       );
-  final SquareSession session;
+  SquareSession session;
   @override
   Future<SquareSession?> ensureChatSession() async => session;
 }
 
 void _chatAccessSessionTests() {
+  test('热恢复复用有效内存许可，会话或绑定变化和拒绝后重新签发', () async {
+    final source = FakeMlsAuthentication();
+    final security = _UnusedChatSecurity();
+    final user = (await source.readIdentity()).user;
+    SquareSession session(String token) => SquareSession(
+      sessionToken: token,
+      userIdentity: user,
+      accountId: testMlsAccountId,
+      deviceId: testMlsDeviceId,
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 900000,
+      authenticateRequest: fakeMlsRequestHeaders,
+    );
+    var requests = 0;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((request) async {
+        expect(request.url.path, '/api/citizenserve/chat/access');
+        requests++;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        final now = DateTime.now().millisecondsSinceEpoch;
+        return http.Response(jsonEncode({
+          'is_ok': true,
+          'realtime_url': 'wss://square.test/api/citizenserve/chat/realtime',
+          'access_token': 'fixture-permit-$requests',
+          'expires_at': now + 300000,
+          'recheck_at': now + 60000,
+        }), 200);
+      }),
+    );
+    addTearDown(api.close);
+    final provider = _ChatSessionFixture(
+      api, source, session('fixture-session-1'),
+      security: security,
+      current: _DiagnosticCurrent(),
+    );
+    Future<CitizenServeChatAccess> issue() => provider.requestChatAccess(
+      deviceId: testMlsDeviceId,
+      expectedUser: user,
+      expectedAccountId: testMlsAccountId,
+    );
+    final timer = Stopwatch()..start();
+    final first = await issue();
+    final issueUs = timer.elapsedMicroseconds;
+    timer.reset();
+    expect(await issue(), same(first));
+    final resumeUs = timer.elapsedMicroseconds;
+    expect(requests, 1);
+    provider.rejectChatAccess('earlier-permit');
+    expect(await issue(), same(first));
+    provider.rejectChatAccess(first.accessToken);
+    final replacement = await issue();
+    expect(replacement, isNot(same(first)));
+    provider.rejectChatAccess(first.accessToken);
+    expect(await issue(), same(replacement));
+    expect(requests, 2);
+
+    security.revision.value++;
+    final rebound = await issue();
+    expect(rebound, isNot(same(replacement)));
+    expect(requests, 3);
+    provider.session = session('fixture-session-2');
+    expect(await issue(), isNot(same(rebound)));
+    expect(requests, 4);
+    provider.invalidateAccount(testMlsAccountId);
+    await issue();
+    expect(requests, 5);
+    debugPrintSynchronously(
+      'chat_access_resume first_http=200 warm_http_requests=0 issue_us=$issueUs '
+      'reuse_us=$resumeUs rejected_permit_refetch=1 total_http=$requests',
+    );
+  });
+
+  test('热恢复拒绝其他设备和进入提前续期窗口的许可', () async {
+    final source = FakeMlsAuthentication();
+    const lifetime = 61000;
+    var requests = 0;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((_) async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        requests++;
+        return http.Response(jsonEncode({
+          'is_ok': true,
+          'realtime_url': 'wss://square.test/api/citizenserve/chat/realtime',
+          'access_token': 'fixture-permit-$requests',
+          'expires_at': now + lifetime,
+          'recheck_at': now + 60000,
+        }), 200);
+      }),
+    );
+    addTearDown(api.close);
+    final user = (await source.readIdentity()).user;
+    final provider = _ChatSessionFixture(api, source, SquareSession(
+      sessionToken: 'fixture-session',
+      userIdentity: user,
+      accountId: testMlsAccountId,
+      deviceId: testMlsDeviceId,
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 900000,
+      authenticateRequest: fakeMlsRequestHeaders,
+    ), current: _DiagnosticCurrent());
+    Future<CitizenServeChatAccess> issue(String device) => provider.requestChatAccess(
+      deviceId: device, expectedUser: user, expectedAccountId: testMlsAccountId,
+    );
+    final first = await issue(testMlsDeviceId);
+    await expectLater(issue('b' * 64), throwsA(isA<MlsAuthenticationException>()
+        .having((error) => error.code, '首错', 'identityChanged')));
+    expect(requests, 1);
+    await Future<void>.delayed(const Duration(milliseconds: lifetime - 60000));
+    expect(await issue(testMlsDeviceId), isNot(same(first)));
+    expect(requests, 2);
+  });
+
   for (final change in ['binding', 'revocation']) {
     test('聊天许可返回前$change发生，冻结会话拒绝迟到结果', () async {
       final source = FakeMlsAuthentication();

@@ -137,7 +137,7 @@ void main() {
 
   for (final cold in [true, false]) {
     testWidgets('聊天通知${cold ? '冷' : '热'}启动复用同一次唤醒', (tester) async {
-      final opens = StreamController<Map<String, dynamic>>();
+      final opens = StreamController<Map<String, dynamic>>(sync: true);
       addTearDown(opens.close);
       final root = _FakeRuntime(address: testMlsAccountId);
       final gate = Completer<void>();
@@ -147,22 +147,44 @@ void main() {
         openedPushData: opens.stream,
         initialPushDataLoader: () async => cold ? data : null,
         chatRuntimeFactory: () => root,
-        tabBuilder: (_, _) => const Text('已显示本机消息'),
+        tabBuilder: (index, _) => Text(index == 2 ? '已显示本机消息' : '广场首屏'),
       )));
       await tester.pump();
-      if (!cold) opens.add(data);
+      if (!cold) expect(find.text('广场首屏'), findsOneWidget);
       opens.add(data);
       opens.add(data);
       opens.add({'event': 'chat_wake', 'notice_id': 'invalid'});
       await tester.pump();
       expect(find.text('已显示本机消息'), findsOneWidget);
+      expect(find.text('广场首屏'), findsNothing);
+      expect(gate.isCompleted, isFalse);
       expect(root.wakeCount, 1);
       expect(root.lastNotice, data['notice_id']);
+      final timing = recentChatTiming();
+      final arrival = timing.lastIndexWhere((row) => row.contains('stage=chat_notice_arrived '));
+      final frame = timing.lastIndexWhere((row) => row.contains('stage=chat_notice_first_frame '));
+      expect(arrival, greaterThanOrEqualTo(0));
+      expect(frame, greaterThan(arrival));
+      final ref = RegExp(r'\bref=[0-9a-f]{12}').firstMatch(timing[arrival])![0];
+      expect(timing[frame], contains(ref));
+      expect(timing[frame], matches(r'elapsed_us=\d+'));
+      expect(timing[frame], isNot(contains(data['notice_id']!)));
       gate.complete();
       await tester.pump();
       opens.add(data);
       await tester.pump();
       expect(root.wakeCount, 1);
+      if (!cold) {
+        final navigator = Navigator.of(tester.element(find.text('已显示本机消息')));
+        unawaited(navigator.push<void>(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('已打开的会话')),
+        )));
+        await tester.pumpAndSettle();
+        opens.add({'event': 'chat_wake', 'notice_id': 'b' * 64});
+        await tester.pump();
+        expect(find.text('已打开的会话'), findsOneWidget);
+        expect(root.wakeCount, 2);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

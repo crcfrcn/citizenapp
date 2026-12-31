@@ -945,11 +945,13 @@ class SquareSessionProvider implements MembershipSessionProvider {
   }) async {
     late final SquareSession session;
     late final MlsAuthenticationIdentity identity;
+    late final int revision;
     var stage = 'connection_base_session';
     String? diagnostic;
     final timer = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
     try {
       final current = await ensureChatSession();
+      revision = _accountSecurity.revision.value;
       AppLog.chatConnection(stage, deviceId: deviceId,
           elapsedMicros: timer?.elapsedMicroseconds,
           code: current == null ? 'chat_session_unavailable' : null);
@@ -981,20 +983,53 @@ class SquareSessionProvider implements MembershipSessionProvider {
           code: diagnostic ?? _chatServiceCode(error));
       rethrow;
     }
+    Future<void> requireCurrent() async {
+      await _sessionAuthentication.requireCurrent(identity);
+      await session.validateCurrent();
+      if ((await _currentUser.resolve())?.accountId != expectedAccountId ||
+          _accountSecurity.revision.value != revision ||
+          !session.isUsable) {
+        throw const MlsAuthenticationException(
+          '聊天许可返回时会话已变化',
+          code: 'identityChanged',
+        );
+      }
+    }
+
+    final cached = _client._chatAccess;
+    if (cached != null &&
+        identical(cached.session, session) &&
+        cached.revision == revision &&
+        cached.access._isUsable) {
+      timer?.reset();
+      await requireCurrent();
+      if (identical(_client._chatAccess?.access, cached.access) &&
+          cached.access._isUsable) {
+        AppLog.chatConnection(
+          'connection_chat_access_reused',
+          deviceId: deviceId,
+          elapsedMicros: timer?.elapsedMicroseconds,
+        );
+        return cached.access;
+      }
+    }
+    if (identical(_client._chatAccess?.access, cached?.access)) {
+      _client._chatAccess = null;
+    }
     final access = await _client.fetchChatAccess(
       session: session,
       deviceId: deviceId,
     );
-    await _sessionAuthentication.requireCurrent(identity);
-    await session.validateCurrent();
-    if ((await _currentUser.resolve())?.accountId != expectedAccountId ||
-        !session.isUsable) {
-      throw const MlsAuthenticationException(
-        '聊天许可返回时会话已变化',
-        code: 'identityChanged',
-      );
-    }
+    await requireCurrent();
+    _client._chatAccess = (session: session, revision: revision, access: access);
     return access;
+  }
+
+  /// WSS 拒绝时只失效本次使用的许可，迟到拒绝不能清除后来签发的许可。
+  void rejectChatAccess(String token) {
+    if (_client._chatAccess?.access.accessToken == token) {
+      _client._chatAccess = null;
+    }
   }
 
   /// 为页面保留失败原因；动作服务仍可使用 [ensureSession] 让异常失败关闭。 / Keep the cause of failure for the page; the action service can still use [ensureSession] to close the abnormal failure.
@@ -1066,6 +1101,10 @@ class CitizenServeChatAccess {
   final Uri realtimeUrl;
   final String accessToken;
   final int expiresAt;
+
+  static bool _usableAt(int expiresAt, int now) => expiresAt - now > 60000;
+
+  bool get _isUsable => _usableAt(expiresAt, DateTime.now().millisecondsSinceEpoch);
 }
 
 /// 用已有身份准备动作会话，设备未登记或需要鉴权时重试一次。
@@ -1100,6 +1139,8 @@ class _FinalizedSessionBinding {
 
 mixin _SessionApi on _UserTransport {
   final Map<String, SquareSession> _sessions = {};
+  ({SquareSession session, int revision, CitizenServeChatAccess access})?
+      _chatAccess;
   // 进行中的握手：同账户并发调用共享同一 Future，杜绝冷启动握手风暴。 / Handshake in progress: concurrent calls for the same account share one Future, preventing a cold-start handshake storm.
   final Map<(String, ServiceUserIdentity?), Future<SquareSession>>
   _inflightSessions = {};
@@ -1138,6 +1179,7 @@ mixin _SessionApi on _UserTransport {
   }
 
   void _disposeSessions() {
+    _chatAccess = null;
     _sessions.clear();
     _inflightSessions.clear();
   }
@@ -1177,7 +1219,7 @@ mixin _SessionApi on _UserTransport {
       return cached;
     }
     SquareApiClient.resourceGate?.invalidate(accountId);
-    _sessions.remove(accountId);
+    _removeSession(accountId);
     final key = (identity.cacheKey, expectedUser);
     final pending = _inflightSessions[key];
     if (pending != null) return pending;
@@ -1519,9 +1561,14 @@ mixin _SessionApi on _UserTransport {
   /// 清除某账户的本地会话缓存（注销后调用，配合 Worker 端会话失效实现零残留）。 / Clear the local session cache of an account (call after logging out, and cooperate with the Worker-end session failure to achieve zero residue).
   void clearSession(String accountId) {
     SquareApiClient.resourceGate?.invalidate(accountId);
-    _sessions.remove(accountId);
+    _removeSession(accountId);
     _sessionGenerations[accountId] = (_sessionGenerations[accountId] ?? 0) + 1;
     _inflightSessions.clear();
+  }
+
+  void _removeSession(String accountId) {
+    _sessions.remove(accountId);
+    if (_chatAccess?.session.accountId == accountId) _chatAccess = null;
   }
 
   /// 钱包授权已持久保存；每次登记直接使用同一MLS身份签署带随机nonce的真实请求。 / The wallet authorization has been saved permanently; each time you register, you can directly use the same MLS identity to sign a real request with a random nonce.
@@ -1826,7 +1873,7 @@ mixin _SessionApi on _UserTransport {
         recheck is! int ||
         token.length > 16 * 1024 ||
         token.codeUnits.any((unit) => unit <= 32 || unit >= 127) ||
-        expiry <= now + 60000 ||
+        !CitizenServeChatAccess._usableAt(expiry, now) ||
         expiry > session.expiresAt ||
         recheck <= now ||
         recheck > expiry) {

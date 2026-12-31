@@ -1474,6 +1474,8 @@ class _ChatCrossIsolateLease {
   }
 }
 
+enum _KeyPackageRefresh { idle, pending, publishing }
+
 class ChatRuntimeAccountContext {
   ChatRuntimeAccountContext({
     required this.account,
@@ -1492,6 +1494,8 @@ class ChatRuntimeAccountContext {
   final MlsStateStore? stateStore;
   final MlsGroupCrypto crypto;
   final ChatServiceTransport transport;
+  _KeyPackageRefresh _keyPackageRefresh = _KeyPackageRefresh.idle;
+  bool _pushRegistrationScheduled = false;
   final Map<String, List<int>> _groupBindings = {};
   final Set<String> _checkedDirectDevices = {};
   final _acknowledgedVoices = <(String, String)>{};
@@ -1838,7 +1842,6 @@ class ChatRuntime {
   final Map<String, int> _mailboxRetryAttempts = {};
   final Map<String, int> _mailboxEpochs = {};
   final Set<String> _outgoingRetryInFlight = <String>{};
-  final Set<String> _keyPackagePublications = <String>{};
   final Map<String, Timer> _outboundRetryTimers = <String, Timer>{};
   final Map<String, int> _outboundRetryAttempts = <String, int>{};
 
@@ -2328,7 +2331,6 @@ class ChatRuntime {
     _incomingAttachmentDownloads.clear();
     _mailboxMessageReceipts.clear();
     _outgoingRetryInFlight.clear();
-    _keyPackagePublications.clear();
 
     final failures = <String>[];
     // 第一阶段只停止所有实时生产源。session 会同步拒绝新 callback，关闭 / In the first stage, only all real-time production sources will be stopped. Session will reject the new callback synchronously and close
@@ -6367,8 +6369,7 @@ class ChatRuntime {
     var handedOff = false;
     var stage = 'context';
     try {
-      // 接收消息依赖本机 Last Resort KeyPackage；新上下文登记一次， / Receiving messages depends on the local Last Resort KeyPackage; the new context is registered once,
-      // 每次物理重连前再幂等确认一次，避免服务端目录清理后首次消息互锁。 / Perform an idempotent confirmation before each physical reconnection, preventing a first-message deadlock after the server directory has been cleaned.
+      // 首次发布仍须确认。已有同一绑定回执的重连先补收，再刷新目录。
       final ready = await _readyContext(account, republishKeyPackage: true);
       final signalContext = await _buildSignalContext(account);
       _ensureActive();
@@ -6519,19 +6520,9 @@ class ChatRuntime {
       }
 
       Future<void> refreshPushFromCallback() async {
+        final generation = _accountGenerations[account.accountId] ?? 0;
         await session.runCallback(() async {
-          try {
-            await _runRuntimeOperation(
-              () async => _ensurePushEndpointWithRetry(
-                account: signalContext.account,
-                identity: signalContext.identity,
-                prefs: await _prefs,
-                transport: signalContext.transport,
-              ),
-            );
-          } catch (_) {
-            // 终态不得回写 Token，普通失败等下次 token 变化。 / The final state shall not be written back to Token, and the normal failure will wait for the next token change.
-          }
+          await _registerApplePush(ready, generation);
         });
       }
 
@@ -6542,7 +6533,7 @@ class ChatRuntime {
       session.attachWakeSubscription(pushSubscription.cancel);
       // 初次连接与通知点击复用账户单飞，补收到末页才移除本轮唤醒。
       unawaited(refreshMailboxFromCallback(rerunIfBusy: false));
-      if (!Platform.isAndroid) {
+      if (!Platform.isAndroid && !_receiveOnly) {
         final tokenSubscription = push.tokenChanges.listen(
           (_) => unawaited(refreshPushFromCallback()),
         );
@@ -6602,6 +6593,7 @@ class ChatRuntime {
     _mailboxRetryTimers.remove(key)?.cancel();
     final generation = _accountGenerations[key] ?? 0;
     final epoch = _mailboxEpochs[key] ?? 0;
+    var fetched = false;
     late final Future<void> created;
     created =
         _runRuntimeOperation(() async {
@@ -6630,6 +6622,7 @@ class ChatRuntime {
                         mailboxTrace: dispatch,
                       )
                     : await transport.fetchMailbox(cursor: cursor);
+                fetched = true;
               } catch (error) {
                 if (dispatch != null) {
                   chatMessageTrace(
@@ -6744,6 +6737,10 @@ class ChatRuntime {
         }).whenComplete(() {
           if (identical(_mailboxDrains[key], created)) {
             _mailboxDrains.remove(key);
+            if (fetched) {
+              _scheduleKeyPackageRefresh(account, transport, generation, epoch);
+            }
+            _schedulePushRegistration(account, transport, generation, epoch);
           }
         });
     _mailboxDrains[key] = created;
@@ -6998,10 +6995,8 @@ class ChatRuntime {
     bool republishKeyPackage = false,
   }) async {
     _ensureActive();
-    await _requireCurrentAccount(
-      account,
-      _accountGenerations[account.accountId] ?? 0,
-    );
+    final generation = _accountGenerations[account.accountId] ?? 0;
+    await _requireCurrentAccount(account, generation);
     if (_blockedAccountIds.contains(account.accountId)) {
       return Future<ChatRuntimeAccountContext>.error(
         StateError('Chat 账户上下文正在失效，禁止重新初始化'),
@@ -7010,13 +7005,23 @@ class ChatRuntime {
     final knownKey = _accountContextKeys[account.accountId];
     final cached = knownKey == null ? null : _readyContexts[knownKey];
     if (cached != null) {
-      await _requireCurrentAccount(
-        cached.account,
-        _accountGenerations[account.accountId] ?? 0,
-      );
+      await _requireCurrentAccount(cached.account, generation);
       if (republishKeyPackage) {
-        // 每次账户级 WSS 重连前幂等重发同一枚 Last Resort KeyPackage。 / Idempotently resend the same Last Resort KeyPackage before every account-level WSS reconnection.
-        await _publishCurrentKeyPackage(cached, force: true);
+        final confirmed = await _runBindingFileMutation(
+          cached.bindingToken,
+          () async {
+            await _requireCurrentAccount(cached.account, generation);
+            return _hasPublication(cached);
+          },
+          gateOperation: 'package_check',
+        );
+        if (confirmed) {
+          if (cached._keyPackageRefresh == _KeyPackageRefresh.idle) {
+            cached._keyPackageRefresh = _KeyPackageRefresh.pending;
+          }
+        } else {
+          await _publishCurrentKeyPackage(cached, generation);
+        }
       }
       return cached;
     }
@@ -7026,7 +7031,6 @@ class ChatRuntime {
       return existing;
     }
 
-    final generation = _accountGenerations[account.accountId] ?? 0;
     late final Future<ChatRuntimeAccountContext> created;
     created = _buildAccountContext(account)
         .then((context) async {
@@ -7056,9 +7060,6 @@ class ChatRuntime {
           }
           _accountContextKeys[account.accountId] = contextKey;
           _readyContexts[contextKey] = context;
-          if (Platform.isAndroid && !_receiveOnly) {
-            _startAndroidPushRegistration(context, generation);
-          }
           return context;
         })
         .whenComplete(() {
@@ -7075,7 +7076,6 @@ class ChatRuntime {
   ) async {
     final generation = _accountGenerations[account.accountId] ?? 0;
     final bindingToken = await _convergeBindingFence(account);
-    final prefs = await _prefs;
     MlsStateStore? stateStore;
     ChatServiceTransport? transport;
     var keepStateStore = false;
@@ -7111,13 +7111,8 @@ class ChatRuntime {
       final service = await _ensureServiceReady(
         account: account,
         identity: local.identity,
-        prefs: prefs,
       );
       transport = service.transport;
-      // 锁外等待期间允许认证和其它本机操作进入；发布前仍须确认原绑定令牌有效。 / Authentication and other native operations are allowed to enter during the lockout waiting period; the original binding token must still be confirmed before release.
-      await _runBindingFileMutation(bindingToken, () async {
-        await _requireCurrentAccount(account, generation);
-      });
       final context = ChatRuntimeAccountContext(
         account: account,
         bindingToken: bindingToken,
@@ -7127,21 +7122,20 @@ class ChatRuntime {
         crypto: local.fencedCrypto,
         transport: transport,
       );
-      // 私聊与群聊共用该包；登记失败必须阻止上下文就绪。 / Private chat and group chat share the package; registration failure must prevent the context from being ready.
-      await _publishCurrentKeyPackage(context);
-      await _runBindingFileMutation(bindingToken, () async {
-        await _requireCurrentAccount(account, generation);
-        // 登记可能跨日；按实际包引用确认原提交，不能重新计算生成时的message_id。 / Registration may be cross-day; confirm the original submission according to the actual package reference, and the message_id at the time of generation cannot be recalculated.
-        for (final entry in await local.crypto.pendingMessageResults(null)) {
-          final result = (entry['result'] as Map).cast<String, dynamic>();
-          if (result['key_package_ref'] == local.keyPackage.keyPackageRef) {
-            await local.crypto.acknowledgeMessage(
-              (entry['request'] as Map)['message_id'] as String,
-            );
-          }
-        }
-        await _requireCurrentAccount(account, generation);
-      });
+      final confirmed = await _runBindingFileMutation(
+        bindingToken,
+        () async {
+          await _requireCurrentAccount(account, generation);
+          return _hasPublication(context);
+        },
+        gateOperation: 'package_check',
+      );
+      if (confirmed) {
+        context._keyPackageRefresh = _KeyPackageRefresh.pending;
+      } else {
+        // 首次登记失败仍阻断上下文就绪。
+        await _publishCurrentKeyPackage(context, generation);
+      }
       keepStateStore = true;
       return context;
     } finally {
@@ -7160,7 +7154,6 @@ class ChatRuntime {
   Future<_ChatServiceContext> _ensureServiceReady({
     required ChatRuntimeAccount account,
     required ChatDevice identity,
-    required SharedPreferences prefs,
   }) async {
     final generation = _accountGenerations[account.accountId] ?? 0;
     final transport = _transportFactory(
@@ -7189,18 +7182,6 @@ class ChatRuntime {
       }
       rethrow;
     }
-    if (!Platform.isAndroid) {
-      try {
-        await _ensurePushEndpointWithRetry(
-          account: account,
-          identity: identity,
-          prefs: prefs,
-          transport: transport,
-        );
-      } catch (_) {
-        // 推送端点暂时不可用不能破坏已经建立的端到端加密会话。
-      }
-    }
     return _ChatServiceContext(transport: transport);
   }
 
@@ -7208,6 +7189,61 @@ class ChatRuntime {
     _transportsPendingDisposal.add(transport);
     await transport.dispose();
     _transportsPendingDisposal.remove(transport);
+  }
+
+  /// 首轮邮箱补收结束才调度当前账户的推送登记，失败沿各平台原重试处理。
+  void _schedulePushRegistration(
+    ChatRuntimeAccount account,
+    ChatServiceTransport transport,
+    int generation,
+    int epoch,
+  ) {
+    final key = account.accountId;
+    final context = _readyContexts[_accountContextKeys[key]];
+    if (_receiveOnly ||
+        _closed ||
+        _processWipeRequested ||
+        (_accountGenerations[key] ?? 0) != generation ||
+        (_mailboxEpochs[key] ?? 0) != epoch ||
+        context == null ||
+        !identical(context.transport, transport) ||
+        context._pushRegistrationScheduled) {
+      return;
+    }
+    context._pushRegistrationScheduled = true;
+    if (Platform.isAndroid) {
+      unawaited(_runRuntimeOperation(() async {
+        await _requireCurrentAccount(account, generation);
+        _startAndroidPushRegistration(context, generation);
+      }).catchError((Object error) {
+        AppLog.chatConnection('push_registration_failed',
+            deviceId: context.deviceId, code: chatDiagnosticCode(error));
+      }));
+    } else {
+      unawaited(_registerApplePush(context, generation));
+    }
+  }
+
+  Future<void> _registerApplePush(
+    ChatRuntimeAccountContext context,
+    int generation,
+  ) async {
+    final account = context.account;
+    Future<void> requireCurrent() => _requireCurrentAccount(account, generation);
+    try {
+      await _runRuntimeOperation(() async {
+        await _ensurePushEndpointWithRetry(
+          account: account,
+          identity: context.identity,
+          prefs: await _prefs,
+          transport: context.transport,
+          requireCurrent: requireCurrent,
+        );
+      });
+    } catch (error) {
+      AppLog.chatConnection('push_registration_failed',
+          deviceId: context.deviceId, code: chatDiagnosticCode(error));
+    }
   }
 
   void _startAndroidPushRegistration(
@@ -7245,8 +7281,9 @@ class ChatRuntime {
     required ChatDevice identity,
     required SharedPreferences prefs,
     required ChatServiceTransport transport,
-    Future<void> Function()? requireCurrent,
+    required Future<void> Function() requireCurrent,
   }) async {
+    await requireCurrent();
     final pushCacheKey = _pushRegistrationCacheKey(account, identity);
     final expiresCacheKey = '$pushCacheKey.expires_at';
     final cachedExpiresAt = prefs.getInt(expiresCacheKey) ?? 0;
@@ -7268,7 +7305,20 @@ class ChatRuntime {
     }
     // 端点登记必须使用平台返回的真实令牌；失败由调用侧的登记重试处理。
     pushToken ??= await _readPushToken();
-    await requireCurrent?.call();
+    await requireCurrent();
+    final key = account.accountId;
+    var mailbox = _mailboxDrains[key];
+    if (mailbox == null &&
+        transport is ChatConnection &&
+        !transport.canRegisterPush &&
+        !_mailboxRetryTimers.containsKey(key)) {
+      // 恢复前台或令牌变化也沿原账户单飞取信，登记不会发起一条新连接。
+      mailbox = _drainMailbox(account, transport);
+    }
+    if (mailbox != null) {
+      await mailbox;
+      await requireCurrent();
+    }
 
     final expiresAt = DateTime.now().toUtc().add(_pushEndpointTtl);
     await transport.registerPushEndpoint(
@@ -7277,7 +7327,7 @@ class ChatRuntime {
       apnsEnvironment: pushToken.apnsEnvironment,
       expiresAtMillis: expiresAt.millisecondsSinceEpoch,
     );
-    await requireCurrent?.call();
+    await requireCurrent();
     await prefs.setInt(expiresCacheKey, expiresAt.millisecondsSinceEpoch);
     await prefs.setString(
       pushCacheKey,
@@ -7291,6 +7341,7 @@ class ChatRuntime {
     required ChatDevice identity,
     required SharedPreferences prefs,
     required ChatServiceTransport transport,
+    required Future<void> Function() requireCurrent,
   }) async {
     for (var attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -7299,6 +7350,7 @@ class ChatRuntime {
           identity: identity,
           prefs: prefs,
           transport: transport,
+          requireCurrent: requireCurrent,
         );
         return;
       } catch (_) {
@@ -7849,19 +7901,93 @@ class ChatRuntime {
     );
   }
 
-  /// 当前设备只发布由本机 OpenMLS 状态持有私有材料的同一枚 Last Resort KeyPackage。 / At present, the device only publishes the same Last Resort KeyPackage with private materials held by the local OpenMLS status.
-  Future<void> _publishCurrentKeyPackage(
-    ChatRuntimeAccountContext context, {
-    bool force = false,
-  }) async {
-    final generation = _accountGenerations[context.account.accountId] ?? 0;
-    await _requireCurrentAccount(context.account, generation);
-    final publicationKey =
-        '${context.account.userId}|${context.deviceId}|'
-        '${context.localKeyPackage.keyPackageRef}';
-    if (!force && _keyPackagePublications.contains(publicationKey)) {
+  Future<File> _publicationFile(ChatBindingFenceToken token) async {
+    final directory = await _bindingDirectory(
+      userId: token.ownerUserId,
+      accountId: token.accountId,
+    );
+    final file = _ChatCrossIsolateCoordinator._directFile(
+      directory,
+      'keypackage',
+    );
+    final type = await FileSystemEntity.type(file.path, followLinks: false);
+    if (type != FileSystemEntityType.notFound && type != FileSystemEntityType.file) {
+      throw StateError('KeyPackage 回执路径不是普通文件');
+    }
+    return file;
+  }
+
+  List<int> _publicationDigest(ChatRuntimeAccountContext context) {
+    final account = context.account;
+    final package = context.localKeyPackage;
+    final scope = jsonEncode([
+      account.userId,
+      account.accountId,
+      account.chainId,
+      account.bindingScope,
+      account.hostIndex,
+      context.bindingToken.generation,
+      context.deviceId,
+      package.keyPackageRef,
+      package.notBeforeMillis,
+      package.notAfterMillis,
+    ]);
+    return ascii.encode(crypto_hash.sha256.convert(utf8.encode(scope)).toString());
+  }
+
+  Future<bool> _hasPublication(ChatRuntimeAccountContext context) async {
+    final package = context.localKeyPackage;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!package.lastResort ||
+        package.userId != context.account.userId ||
+        package.deviceId != context.deviceId ||
+        now < package.notBeforeMillis ||
+        now >= package.notAfterMillis) {
+      return false;
+    }
+    final file = await _publicationFile(context.bindingToken);
+    final digest = _publicationDigest(context);
+    if (!await file.exists() || await file.length() != digest.length) {
+      return false;
+    }
+    return listEquals(await file.readAsBytes(), digest);
+  }
+
+  void _scheduleKeyPackageRefresh(
+    ChatRuntimeAccount account,
+    ChatServiceTransport transport,
+    int generation,
+    int epoch,
+  ) {
+    final context = _readyContexts[_accountContextKeys[account.accountId]];
+    if (context == null ||
+        !identical(context.transport, transport) ||
+        context._keyPackageRefresh != _KeyPackageRefresh.pending) {
       return;
     }
+    context._keyPackageRefresh = _KeyPackageRefresh.publishing;
+    unawaited(_runRuntimeOperation(() async {
+      await _requireMailboxCurrent(account, generation, epoch);
+      await _publishCurrentKeyPackage(context, generation, afterMailbox: true);
+      context._keyPackageRefresh = _KeyPackageRefresh.idle;
+    }).catchError((Object error) {
+      context._keyPackageRefresh = _KeyPackageRefresh.pending;
+      AppLog.chatConnection(
+        'key_package_refresh_failed',
+        deviceId: context.deviceId,
+        code: chatDiagnosticCode(error),
+      );
+    }));
+  }
+
+  /// 当前设备只发布本机 OpenMLS 持有的 Last Resort KeyPackage。
+  Future<void> _publishCurrentKeyPackage(
+    ChatRuntimeAccountContext context,
+    int generation, {
+    bool afterMailbox = false,
+  }) async {
+    await _requireCurrentAccount(context.account, generation);
+    await _store.validateBindingFenceToken(context.bindingToken);
     final lastResort = context.localKeyPackage;
     if (lastResort.userId != context.account.userId ||
         lastResort.deviceId != context.deviceId) {
@@ -7876,9 +8002,33 @@ class ChatRuntime {
         'OpenMLS Last Resort KeyPackage 不合法',
       );
     }
-    await context.transport.publishKeyPackage(lastResort);
-    await _requireCurrentAccount(context.account, generation);
-    _keyPackagePublications.add(publicationKey);
+    final transport = context.transport;
+    if (afterMailbox && transport is ChatConnection) {
+      await transport.publishKeyPackage(lastResort, afterMailbox: true);
+    } else {
+      await transport.publishKeyPackage(lastResort);
+    }
+    await _runBindingFileMutation(
+      context.bindingToken,
+      () async {
+        await _requireCurrentAccount(context.account, generation);
+        if (await _hasPublication(context)) return;
+        // 按实际包引用确认原提交，发布失败或回执不匹配时不落本机凭据。
+        for (final entry in await context.crypto.pendingMessageResults(null)) {
+          final result = (entry['result'] as Map).cast<String, dynamic>();
+          if (result['key_package_ref'] == lastResort.keyPackageRef) {
+            await context.crypto.acknowledgeMessage(
+              (entry['request'] as Map)['message_id'] as String,
+            );
+          }
+        }
+        await _requireCurrentAccount(context.account, generation);
+        final file = await _publicationFile(context.bindingToken);
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes(_publicationDigest(context), flush: true);
+      },
+      gateOperation: 'package_confirm',
+    );
   }
 
   Future<CitizenNetwork>? _legacyMlsNetwork;

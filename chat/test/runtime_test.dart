@@ -21,7 +21,8 @@ import 'package:citizen_chat/frame.dart'
         Ready,
         Recipient,
         RecoverCommit,
-        SubmitCommit;
+        SubmitCommit,
+        Success;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1142,7 +1143,7 @@ final class _HostRuntimeSync
 
   Completer<ChatAccess>? access;
   Future<void> Function(ChatDevice)? authenticate;
-  final enteredAccess = Completer<void>();
+  Completer<void> enteredAccess = Completer<void>();
   @override
   ChatPushService get push => _Push(pendingWake: pendingWake);
   @override
@@ -1364,6 +1365,8 @@ final class _TransportRuntimeSync
   Completer<void>? drainedMailbox;
   Completer<void>? enteredFetch;
   Future<void> Function()? beforeMailboxAck;
+  Future<void> Function()? beforePushRegistration;
+  int pushRegistrations = 0;
   Future<void> Function(ChatServiceEvent)? onEvent;
   int fetches = 0,
       activeFetches = 0,
@@ -1394,7 +1397,10 @@ final class _TransportRuntimeSync
     required String pushToken,
     required String? apnsEnvironment,
     required int expiresAtMillis,
-  }) async {}
+  }) async {
+    pushRegistrations++;
+    await beforePushRegistration?.call();
+  }
   @override
   Future<ChatMailboxPage> fetchMailbox({String? cursor}) async {
     fetches++;
@@ -1583,7 +1589,9 @@ final class _Fixture {
   final AppPushService? appPush;
   late _TransportRuntimeSync transport;
   int transportCreates = 0;
-  late final ChatRuntime runtime = TestChatRuntime(
+  late final ChatRuntime runtime = createRuntime();
+
+  ChatRuntime createRuntime() => TestChatRuntime(
     host: host,
     store: store,
     appPushService: appPush,
@@ -1626,6 +1634,12 @@ final class _Fixture {
   }
 }
 
+ChatAccess _packageTestAccess() => ChatAccess(
+  realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
+  accessToken: 'synthetic-token',
+  expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+);
+
 final class _MailboxSocket implements ChatSocket {
   final _events = StreamController<Object?>();
   String? failure;
@@ -1640,10 +1654,19 @@ final class _MailboxSocket implements ChatSocket {
 
   @override
   void add(List<int> bytes) {
-    expect(ChatFrame.fromBuffer(bytes).whichBody(), ChatFrame_Body.syncMessages);
+    final frame = ChatFrame.fromBuffer(bytes);
+    final publication = frame.whichBody() == ChatFrame_Body.publishKeyPackage;
+    if (!publication) {
+      expect(frame.whichBody(), ChatFrame_Body.syncMessages);
+    }
     final code = failure;
     _events.add((code == null
-        ? ChatFrame(messageBatch: MessageBatch())
+        ? publication
+            ? ChatFrame(success: Success(
+                kind: 'key_package.published',
+                ids: [frame.publishKeyPackage.keyPackage.keyPackageRef],
+              ))
+            : ChatFrame(messageBatch: MessageBatch())
         : ChatFrame(failure: Failure(code: code))).writeToBuffer());
   }
 
@@ -1915,6 +1938,61 @@ void _runRuntimeSync() {
       ]);
       expect(trace.join(), isNot(contains(raw)));
     }
+  });
+  test('KeyPackage 发布诊断关联发帧、回包和首错', () async {
+    final socket = _MailboxSocket();
+    var connections = 0;
+    final connection = ChatConnection(
+      identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
+      accessProvider: () async => ChatAccess(
+        realtimeUrl: Uri.parse('wss://service.test/api/citizenserve/chat/realtime'),
+        accessToken: 'test-access',
+        expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+      ),
+      socketConnector: (_, _) async {
+        connections++;
+        scheduleMicrotask(socket.ready);
+        return socket;
+      },
+    );
+    addTearDown(connection.dispose);
+    final keyPackage = await _Crypto().createKeyPackage(connection.identity);
+    await expectLater(
+      connection.publishKeyPackage(keyPackage, afterMailbox: true),
+      throwsA(isA<ChatConnectionException>()
+          .having((error) => error.code, 'code', 'key_package_mailbox_not_ready')),
+    );
+    expect(connections, 0);
+    final previous = recentChatTiming().toSet();
+    await connection.publishKeyPackage(keyPackage);
+    socket.failure = 'storage_unavailable';
+    await expectLater(
+      connection.publishKeyPackage(keyPackage),
+      throwsA(isA<ChatConnectionException>()
+          .having((error) => error.code, 'code', 'storage_unavailable')),
+    );
+    final rows = recentChatTiming()
+        .where((row) => !previous.contains(row) &&
+            row.contains('stage=key_package_publish_'))
+        .toList();
+    expect(rows, hasLength(4));
+    final reference = RegExp(r'\bref=([0-9a-f]{12})\b');
+    for (final offset in [0, 2]) {
+      final id = reference.firstMatch(rows[offset])!.group(1);
+      expect(rows[offset], contains('stage=key_package_publish_frame_sent ref=$id'));
+      expect(rows[offset + 1],
+          contains('stage=key_package_publish_frame_reply ref=$id'));
+      expect(rows[offset + 1], contains(RegExp(r'\belapsed_us=\d+')));
+    }
+    expect(rows[1], isNot(contains(' code=')));
+    expect(rows[3], contains('code=storage_unavailable'));
+    expect(rows.join(), isNot(contains(keyPackage.keyPackageRef)));
+    socket.failure = null;
+    await connection.fetchMailbox();
+    await connection.publishKeyPackage(keyPackage, afterMailbox: true);
+    expect(connections, 1);
+    debugPrintSynchronously('key_package_publish receipt=key_package.published '
+        'first_code=storage_unavailable ${rows[1].split('elapsed_us=').last}us');
   });
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedChatIsar();
@@ -3661,9 +3739,15 @@ void _runRuntimeSync() {
     expect(fixture.transport.acknowledged, isEmpty);
     fixture.transport.fetch = null;
     fixture.transport.enteredFetch = null;
+    final published = Completer<void>();
+    fixture.transport.onPublish = () async {
+      published.complete();
+    };
     final stopAgain = await fixture.runtime.startRealtimeSync(
       onNotice: () async {},
     );
+    await published.future.timeout(const Duration(seconds: 3));
+    await Future<void>.delayed(Duration.zero);
     expect(
       fixture.transport.published.map((key) => key.keyPackageRef),
       everyElement(original),
@@ -3760,6 +3844,58 @@ void _runRuntimeSync() {
     expect(f.transport.fetches, 1);
     expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 0);
     await stop!();
+  });
+
+  test('首轮取信和邮箱ACK先完成，后台推送登记沿原重试', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final transport = f.transport;
+    final fetched = transport.enteredFetch = Completer<void>();
+    final fetch = transport.fetch = Completer<List<ChatMailboxMessage>>();
+    final ackStarted = Completer<void>();
+    final ackReply = Completer<void>();
+    final pushStarted = Completer<void>();
+    final pushReply = Completer<void>();
+    final retried = Completer<void>();
+    final message = _Message(13);
+    const first = 'storage_unavailable';
+    transport.beforeMailboxAck = () async {
+      ackStarted.complete();
+      await ackReply.future;
+    };
+    transport.beforePushRegistration = () async {
+      expect(transport.acknowledged, [[message.messageId]]);
+      if (transport.pushRegistrations == 1) {
+        pushStarted.complete();
+        await pushReply.future;
+        throw const ChatConnectionException(first);
+      }
+      retried.complete();
+    };
+    final timer = Stopwatch()..start();
+    final wake = f.runtime.handleWake(noticeId: '9' * 64);
+    try {
+      await fetched.future.timeout(const Duration(seconds: 3));
+      final mailboxUs = timer.elapsedMicroseconds;
+      expect(transport.pushRegistrations, 0);
+      fetch.complete([message]);
+      await ackStarted.future.timeout(const Duration(seconds: 3));
+      expect(transport.pushRegistrations, 0);
+      ackReply.complete();
+      await wake.timeout(const Duration(seconds: 3));
+      await pushStarted.future.timeout(const Duration(seconds: 3));
+      final pushUs = timer.elapsedMicroseconds;
+      expect(transport.fetches, 1);
+      pushReply.complete();
+      await retried.future.timeout(const Duration(seconds: 3));
+      expect(transport.pushRegistrations, 2);
+      debugPrintSynchronously('mailbox_before_push mailbox_us=$mailboxUs '
+          'push_us=$pushUs ack=ok push_receipt=ok attempts=2 first_code=$first');
+    } finally {
+      if (!fetch.isCompleted) fetch.complete([]);
+      if (!ackReply.isCompleted) ackReply.complete();
+      if (!pushReply.isCompleted) pushReply.complete();
+    }
   });
 
   test('待处理唤醒保留会话首错，就绪后按原消息补收', () async {
@@ -4128,6 +4264,122 @@ void _runRuntimeSync() {
       ]);
       expect(diagnostics.join(), isNot(contains('synthetic-private-detail')));
       expect(diagnostics.join(), isNot(contains('CHAT_MLS_WELCOME_CONFLICT')));
+    });
+  }
+
+  test('已确认 KeyPackage 的慢发布与首次取信顺序', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady('account-a');
+    final transport = fixture.transport;
+    final enteredFetch = transport.enteredFetch = Completer<void>();
+    final publishStarted = Completer<void>();
+    final publication = Completer<void>();
+    final time = Stopwatch()..start();
+    transport.onPublish = () async {
+      publishStarted.complete();
+      await publication.future;
+    };
+    final stop = await fixture.runtime.startRealtimeSync(onNotice: () async {});
+    try {
+      await enteredFetch.future.timeout(const Duration(seconds: 3));
+      final fetchUs = time.elapsedMicroseconds;
+      await publishStarted.future.timeout(const Duration(seconds: 3));
+      expect(transport.published, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 377));
+      publication.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(transport.published, hasLength(2));
+      debugPrintSynchronously('key_package_after mailbox_us=$fetchUs '
+          'publication_us=${time.elapsedMicroseconds} receipt=ok first_code=none');
+    } finally {
+      if (!publication.isCompleted) publication.complete();
+      await stop!();
+    }
+  });
+
+  test('冷启动已有回执时并发通知和 WSS 只取信一次，先 ACK 后刷新包', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady('account-a');
+    await fixture.runtime.close();
+    final restarted = fixture.createRuntime();
+    addTearDown(restarted.close);
+    final host = fixture.host;
+    final access = host.access = Completer<ChatAccess>();
+    host.enteredAccess = Completer<void>();
+    final started = restarted.startRealtimeSync(onNotice: () async {});
+    final wake = restarted.handleWake(noticeId: 'a' * 64);
+    await host.enteredAccess.future.timeout(const Duration(seconds: 3));
+    final transport = fixture.transport;
+    final entered = transport.enteredFetch = Completer<void>();
+    final page = transport.fetch = Completer<List<ChatMailboxMessage>>();
+    final refreshing = Completer<void>();
+    final release = Completer<void>();
+    final message = _Message(1);
+    transport.onPublish = () async {
+      expect(transport.acknowledged, [[message.messageId]]);
+      refreshing.complete();
+      await release.future;
+    };
+    access.complete(_packageTestAccess());
+    Future<void> Function()? stop;
+    try {
+      await entered.future.timeout(const Duration(seconds: 3));
+      stop = await started.timeout(const Duration(seconds: 3));
+      expect(transport.published, isEmpty);
+      expect(refreshing.isCompleted, isFalse);
+      page.complete([message]);
+      await wake.timeout(const Duration(seconds: 3));
+      await refreshing.future.timeout(const Duration(seconds: 3));
+      expect(transport.fetches, 1);
+      expect(transport.maximumActive, 1);
+      expect(transport.acknowledged, [[message.messageId]]);
+    } finally {
+      if (!page.isCompleted) page.complete([]);
+      release.complete();
+      await stop?.call();
+    }
+  });
+
+  for (final changed in [false, true]) {
+    test(changed ? '冷启动换绑后旧 KeyPackage 回执不能提前取信'
+        : '首次 KeyPackage 发布在确认前不得取信', () async {
+      final fixture = await _Fixture.create();
+      var runtime = fixture.runtime;
+      final host = fixture.host;
+      if (changed) {
+        await runtime.ensureReady('account-a');
+        await runtime.close();
+        // 同账户和同设备，只推进持久绑定代次，旧成功回执也不可复用。
+        await fixture.store.convergeFinalizedBinding(ChatBinding(
+          userId: _binding.userId,
+          accountId: 'account-b',
+          bindingScope: _binding.bindingScope,
+        ));
+        await fixture.store.convergeFinalizedBinding(_binding);
+        runtime = fixture.createRuntime();
+        addTearDown(runtime.close);
+      }
+      final access = host.access = Completer<ChatAccess>();
+      host.enteredAccess = Completer<void>();
+      final wake = runtime.handleWake();
+      await host.enteredAccess.future.timeout(const Duration(seconds: 3));
+      final transport = fixture.transport;
+      final publishing = Completer<void>();
+      final release = Completer<void>();
+      transport.onPublish = () async {
+        publishing.complete();
+        await release.future;
+      };
+      access.complete(_packageTestAccess());
+      try {
+        await publishing.future.timeout(const Duration(seconds: 3));
+        expect(transport.fetches, 0);
+      } finally {
+        release.complete();
+      }
+      await wake.timeout(const Duration(seconds: 3));
+      expect(transport.published, hasLength(1));
+      expect(transport.fetches, 1);
     });
   }
 

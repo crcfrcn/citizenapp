@@ -493,24 +493,54 @@ final class _MailboxMessage implements ChatMailboxMessage {
   final int createdAtMillis;
 }
 
+enum _CommandPriority { foreground, mailbox, push }
+
+final class _CommandTiming {
+  _CommandTiming(this.stage, this.reference);
+
+  final String stage;
+  final String reference;
+  Stopwatch? _timer;
+  bool _finished = false;
+
+  void sent() {
+    _timer = Stopwatch()..start();
+    chatMessageTrace(reference, '${stage}_frame_sent', 'ok', elapsedMicros: 0);
+  }
+
+  void finish(String code, {bool beforeSend = false}) {
+    final timer = _timer;
+    if (_finished || (timer == null && !beforeSend)) return;
+    _finished = true;
+    chatMessageTrace(
+      reference,
+      timer == null ? '${stage}_failed' : '${stage}_frame_reply',
+      code,
+      elapsedMicros: timer?.elapsedMicroseconds,
+    );
+  }
+}
+
 final class _PendingCommand<T> {
   _PendingCommand({
     required this.bytes,
     required this.attachment,
     required this.accept,
     required this.decode,
-    required this.background,
+    required this.priority,
     this.messageId,
     this.mailboxTrace,
+    this.timing,
   });
 
   final Uint8List bytes;
   final frame_protocol.AttachmentMetadata? attachment;
   final bool Function(frame_protocol.ChatFrame frame) accept;
   final T Function(frame_protocol.ChatFrame frame) decode;
-  final bool background;
+  final _CommandPriority priority;
   final String? messageId;
   final String? mailboxTrace;
+  final _CommandTiming? timing;
   final Completer<T> completer = Completer<T>();
   Timer? deadline;
   bool sent = false;
@@ -549,6 +579,7 @@ final class ChatConnection
   Future<void> Function()? _onDisconnected;
   bool _disposed = false;
   bool _readySuccess = false;
+  bool _mailboxFetched = false;
   int _generation = 0;
   int _realtimeOwner = 0;
   Future<void>? _disconnecting;
@@ -556,6 +587,12 @@ final class ChatConnection
 
   @override
   String? lastRealtimeDiagnosticCode;
+
+  bool get canRegisterPush =>
+      _mailboxFetched &&
+      _readySuccess &&
+      _socket != null &&
+      _access?.isUsable(DateTime.now().millisecondsSinceEpoch) == true;
 
   @override
   Future<void> connect() async {
@@ -641,6 +678,9 @@ final class ChatConnection
           (code, status) {
             handshakeError = code;
             upgradeStatus = status;
+            if (status == 401 || status == 403) {
+              access.sessions?.rejectChatAccess(access.accessToken);
+            }
           },
         );
       } else {
@@ -847,6 +887,7 @@ final class ChatConnection
       if (current.mailboxTrace case final reference?) {
         chatMessageTrace(reference, 'mailbox_frame_reply', code);
       }
+      current.timing?.finish(code);
       current.completer.completeError(ChatConnectionException(code));
       _dispatchNext();
       return;
@@ -867,10 +908,12 @@ final class ChatConnection
     try {
       current.completer.complete(current.decode(frame));
     } catch (error, stackTrace) {
+      current.timing?.finish(chatDiagnosticCode(error));
       current.completer.completeError(error, stackTrace);
       _disconnectSafely('realtime_response_invalid');
       return;
     }
+    current.timing?.finish('ok');
     _dispatchNext();
   }
 
@@ -887,8 +930,20 @@ final class ChatConnection
     required bool Function(frame_protocol.ChatFrame frame) accept,
     required T Function(frame_protocol.ChatFrame frame) decode,
     String? mailboxTrace,
+    _CommandTiming? timing,
+    bool afterMailbox = false,
   }) async {
-    await connect();
+    final registration = frame.hasRegisterPush();
+    if (registration || afterMailbox) {
+      // 依赖邮箱回包的后台命令不得自行重开 WSS。
+      if (!canRegisterPush) {
+        throw ChatConnectionException(
+          registration ? 'push_mailbox_not_ready' : 'key_package_mailbox_not_ready',
+        );
+      }
+    } else {
+      await connect();
+    }
     if (_commands.length >= _maximumQueuedCommands) {
       throw const ChatConnectionException('realtime_queue_full');
     }
@@ -898,8 +953,11 @@ final class ChatConnection
         bytes.length > _maximumFrameBytes) {
       throw const ChatConnectionException('realtime_frame_size_invalid');
     }
-    final background =
-        frame.hasSyncMessages() || frame.hasAcknowledgeMessages();
+    final priority = registration
+        ? _CommandPriority.push
+        : frame.hasSyncMessages() || frame.hasAcknowledgeMessages()
+        ? _CommandPriority.mailbox
+        : _CommandPriority.foreground;
     final pending = _PendingCommand<T>(
       bytes: bytes,
       attachment: frame.hasBeginAttachment()
@@ -907,21 +965,28 @@ final class ChatConnection
           : null,
       accept: accept,
       decode: decode,
-      background: background,
+      priority: priority,
       messageId: frame.hasSendMessage() && AppLog.diagnosticsEnabled
           ? frame.sendMessage.message.messageId
           : null,
       mailboxTrace: mailboxTrace,
+      timing: timing ??
+          (registration && AppLog.diagnosticsEnabled
+              ? _CommandTiming(
+                  'push_register',
+                  'push:${identity.deviceId}:${DateTime.now().microsecondsSinceEpoch}',
+                )
+              : null),
     );
     final command = pending as _PendingCommand<Object?>;
-    // 当前命令仍独占响应；用户命令只越过尚未取得队头的补收与 ACK。 / The current command still responds exclusively; the user's command only crosses the replenishment and ACK that has not yet been obtained.
-    final waitingBackground = background
-        ? -1
-        : _commands.indexWhere((item) => item.background && !item.sent);
-    if (waitingBackground == -1) {
+    // 已发帧独占响应。尚未发出的登记排在取信和 ACK 后面。
+    final waiting = _commands.indexWhere(
+      (item) => !item.sent && item.priority.index > priority.index,
+    );
+    if (waiting == -1) {
       _commands.add(command);
     } else {
-      _commands.insert(waitingBackground, command);
+      _commands.insert(waiting, command);
     }
     if (_commands.length == 1) {
       _dispatchNext();
@@ -963,6 +1028,7 @@ final class ChatConnection
       command.resource?.sent();
       sending = true;
       _socket!.add(bytes);
+      command.timing?.sent();
       if (command.mailboxTrace case final reference?) {
         chatMessageTrace(reference, 'mailbox_frame_sent', 'ok');
       }
@@ -1001,31 +1067,45 @@ final class ChatConnection
   }
 
   @override
-  Future<void> publishKeyPackage(MlsKeyPackage keyPackage) {
-    if (keyPackage.userId != identity.userId ||
-        keyPackage.deviceId != identity.deviceId) {
-      throw const ChatConnectionException('key_package_identity_invalid');
+  Future<void> publishKeyPackage(
+    MlsKeyPackage keyPackage, {
+    bool afterMailbox = false,
+  }) async {
+    final timing = AppLog.diagnosticsEnabled
+        ? _CommandTiming(
+            'key_package_publish',
+            'package:${identity.deviceId}:${DateTime.now().microsecondsSinceEpoch}',
+          )
+        : null;
+    try {
+      if (keyPackage.userId != identity.userId ||
+          keyPackage.deviceId != identity.deviceId) {
+        throw const ChatConnectionException('key_package_identity_invalid');
+      }
+      final value = frame_protocol.KeyPackage()
+        ..userId = keyPackage.userId
+        ..deviceId = keyPackage.deviceId
+        ..keyPackageRef = keyPackage.keyPackageRef
+        ..keyPackage = keyPackage.keyPackageBytes
+        ..cipherSuite = keyPackage.cipherSuite
+        ..notBefore = fixnum.Int64(keyPackage.notBeforeMillis)
+        ..notAfter = fixnum.Int64(keyPackage.notAfterMillis)
+        ..lastResort = keyPackage.lastResort;
+      await _command<void>(
+        timing: timing,
+        afterMailbox: afterMailbox,
+        frame: frame_protocol.ChatFrame()
+          ..publishKeyPackage = (frame_protocol.PublishKeyPackage()
+            ..keyPackage = value),
+        accept: (frame) =>
+            _success(frame, 'key_package.published', id: keyPackage.keyPackageRef) &&
+            frame.success.ids.length == 1,
+        decode: (_) {},
+      );
+    } catch (error) {
+      timing?.finish(chatDiagnosticCode(error), beforeSend: true);
+      rethrow;
     }
-    final value = frame_protocol.KeyPackage()
-      ..userId = keyPackage.userId
-      ..deviceId = keyPackage.deviceId
-      ..keyPackageRef = keyPackage.keyPackageRef
-      ..keyPackage = keyPackage.keyPackageBytes
-      ..cipherSuite = keyPackage.cipherSuite
-      ..notBefore = fixnum.Int64(keyPackage.notBeforeMillis)
-      ..notAfter = fixnum.Int64(keyPackage.notAfterMillis)
-      ..lastResort = keyPackage.lastResort;
-    return _command<void>(
-      frame: frame_protocol.ChatFrame()
-        ..publishKeyPackage = (frame_protocol.PublishKeyPackage()
-          ..keyPackage = value),
-      accept: (frame) => _success(
-        frame,
-        'key_package.published',
-        id: keyPackage.keyPackageRef,
-      ),
-      decode: (_) {},
-    );
   }
 
   @override
@@ -1331,6 +1411,7 @@ final class ChatConnection
             throw const ChatConnectionException('mailbox_identity_invalid');
           }
         }
+        _mailboxFetched = true;
         return frame.messageBatch;
       },
     );
@@ -1794,6 +1875,7 @@ final class ChatConnection
     // 代际先失效，再等待资源关闭。迟到 provider/socket 和旧 stream 不能重新交付。 / The generation fails first, and then waits for the resource to be closed. Late provider/socket and old stream cannot be redelivered.
     ++_generation;
     _readySuccess = false;
+    _mailboxFetched = false;
     _access = null;
     lastRealtimeDiagnosticCode = code;
     _expiryTimer?.cancel();
@@ -1822,6 +1904,7 @@ final class ChatConnection
       command.deadline?.cancel();
       command.resource?.cancel();
       if (!command.completer.isCompleted) {
+        command.timing?.finish(code);
         command.completer.completeError(ChatConnectionException(code));
       }
     }

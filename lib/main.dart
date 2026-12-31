@@ -1606,8 +1606,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _squareNotifyCount = Notify.instance.unread;
     _updateController.addListener(_handleUpdateStateChanged);
     _checkRootStatus();
-    // 点击推送属于 App 导航，不得为此提前构造 ChatRuntime。聊天推送只表示邮箱变化； / Click push belongs to App navigation, and ChatRuntime should not be constructed in advance for this purpose. Chat push only indicates the change of mailbox;
-    // 广场推送仍直接切广场 Tab。 / The square push still directly cuts the square Tab.
+    // 首帧后接入通知点击，收到合法的聊天通知才构造 ChatRuntime。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_startPushOpenRouting());
     });
@@ -1693,6 +1692,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final id = data['notice_id'] as String;
       if (!_chatNoticeIds.add(id)) return;
       if (_chatNoticeIds.length > 512) _chatNoticeIds.remove(_chatNoticeIds.first);
+      final timing = AppLog.diagnosticsEnabled ? (Stopwatch()..start()) : null;
+      if (timing != null) {
+        chat.chatMessageTrace(id, 'chat_notice_arrived', 'ok', elapsedMicros: 0);
+      }
+      _selectTab(2);
+      if (timing != null) {
+        // 记录聊天路由提交后的 Flutter 首帧，原生启动图仍沿用原时长。
+        final binding = WidgetsBinding.instance;
+        binding.addPostFrameCallback((_) {
+          if (!mounted || _currentIndex != 2) return;
+          chat.chatMessageTrace(id, 'chat_notice_first_frame', 'ok',
+              elapsedMicros: timing.elapsedMicroseconds);
+        });
+        binding.ensureVisualUpdate();
+      }
       try {
         await _chatRuntimeForTab.handleWake(noticeId: id);
       } on ChatConnectionException catch (error) {
@@ -1719,7 +1733,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!mounted) return;
     if (payload['post_id'] is String &&
         ['square_post', 'notification_state'].contains(payload['kind'])) {
-      _openSquareTab();
+      _selectTab(0);
       await openSquareNotification(
         context,
         postId: payload['post_id'] as String,
@@ -1730,7 +1744,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
     if (payload['kind'] == 'storage_cleanup') {
-      _openSquareTab();
+      _selectTab(0);
       return;
     }
   }
@@ -1747,10 +1761,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     };
   }
 
-  void _openSquareTab() {
-    if (!mounted || _currentIndex == 0) return;
-    _selectedTab.value = 0;
-    setState(() => _currentIndex = 0);
+  void _selectTab(int index) {
+    if (!mounted || _currentIndex == index) return;
+    // IndexedStack 保留旧页面，只通知订阅者当前活动的 Tab。
+    _selectedTab.value = index;
+    setState(() => _currentIndex = index);
   }
 
   @override
@@ -1907,14 +1922,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           // 只补充放大后导航文字需要的高度，图标、边距和指示器保持结构令牌尺寸。 / Only supplement the height required for the enlarged navigation text, and the icon, margin and indicator maintain the size of the structural token.
           height: AppLayout.navigationBarHeight(context),
           selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            // IndexedStack 会保活旧页面，因此必须额外广播唯一活动 Tab； / IndexedStack will keep the old page alive, so the only activity Tab must be broadcast additionally;
-            // ChatTab 不能把“仍在 widget tree”误判为“当前可同步”。 / ChatTab cannot misjudge "still in widget tree" as "currently synchronized".
-            _selectedTab.value = index;
-            setState(() {
-              _currentIndex = index;
-            });
-          },
+          onDestinationSelected: _selectTab,
           destinations: [
             NavigationDestination(
               icon: Badge(

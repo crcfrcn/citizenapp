@@ -122,6 +122,88 @@ Future<ChatSocket> _ready(_Socket socket) async {
 }
 
 void _registerChatConnectionLifecycle() {
+  for (final provider in ['apns', 'fcm']) {
+    test('首个邮箱回包前不发 $provider 登记，拒绝和成功均留脱敏回执', () async {
+      final sockets = [_Socket(), _Socket()];
+      var connections = 0;
+      final transport = _connection(connector: (_, _) => _ready(sockets[connections++]));
+      addTearDown(transport.dispose);
+      final socket = sockets.first;
+      const token = 'fixture-push-token';
+      Future<void> register() => transport.registerPushEndpoint(
+        pushProvider: provider,
+        pushToken: token,
+        apnsEnvironment: provider == 'apns' ? 'production' : null,
+        expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+      );
+
+      final stop = await transport.connectRealtime(onEvent: (_) async {});
+      final earliestReply = isA<ChatConnectionException>().having(
+        (error) => error.code, '首错', 'push_mailbox_not_ready',
+      );
+      await expectLater(register(), throwsA(earliestReply));
+      final sent = Completer<void>();
+      socket.respond = (_) => sent.complete();
+      final first = transport.fetchMailbox();
+      await sent.future;
+      await expectLater(register(), throwsA(earliestReply));
+      expect(socket.sent.single.hasSyncMessages(), isTrue);
+      socket.receive(ChatFrame(messageBatch: MessageBatch()));
+      await first;
+
+      final mailboxInFlight = Completer<void>();
+      socket.respond = (frame) {
+        expect(frame.hasSyncMessages(), isTrue);
+        mailboxInFlight.complete();
+      };
+      final active = transport.fetchMailbox();
+      await mailboxInFlight.future;
+      final before = recentChatTiming().length;
+      final rejected = expectLater(register(), throwsA(isA<ChatConnectionException>().having(
+        (error) => error.code, '原始拒绝', 'forbidden',
+      )));
+      final waiting = transport.fetchMailbox();
+      await Future<void>.delayed(Duration.zero);
+      var attempts = 0;
+      final order = <String>[];
+      socket.respond = (frame) {
+        if (frame.hasSyncMessages()) {
+          order.add('mailbox');
+          socket.receive(ChatFrame(messageBatch: MessageBatch()));
+          return;
+        }
+        expect(frame.hasRegisterPush(), isTrue);
+        order.add('register');
+        socket.receive(++attempts == 1
+            ? ChatFrame(failure: Failure(code: 'forbidden'))
+            : ChatFrame(success: Success(kind: 'push.registered')));
+      };
+      socket.receive(ChatFrame(messageBatch: MessageBatch()));
+      await active;
+      await waiting;
+      await rejected;
+      expect(order, ['mailbox', 'register']);
+      await register();
+      final rows = recentChatTiming().skip(before).toList();
+      expect(rows, hasLength(4));
+      for (final offset in [0, 2]) {
+        final ref = RegExp(r'\bref=[0-9a-f]{12}').firstMatch(rows[offset])![0];
+        expect(rows[offset], contains('stage=push_register_frame_sent $ref'));
+        expect(rows[offset + 1], contains('stage=push_register_frame_reply $ref'));
+        expect(rows[offset + 1], matches(r'elapsed_us=\d+'));
+      }
+      expect(rows[1], contains('code=forbidden'));
+      expect(rows.join('\n'), isNot(contains(token)));
+      await stop();
+      await expectLater(register(), throwsA(earliestReply));
+      expect(connections, 1);
+      await transport.connect();
+      await expectLater(register(), throwsA(earliestReply));
+      expect(sockets.last.sent, isEmpty);
+      debugPrintSynchronously('push_wire provider=$provider receipt=push.registered '
+          'first_code=forbidden ${rows.last.split('elapsed_us=').last}us');
+    });
+  }
   test('群握手沿原 operation_id 补缺块和分页进度', () async {
     final socket = _Socket();
     final http = _Http()..putFailures = 1..failChunk = 1;
@@ -688,14 +770,30 @@ ChatAccess _access() => ChatAccessFixture(
   expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
 );
 
+class _HandshakeSessions extends Fake implements SquareSessionProvider {
+  int rejected = 0;
+
+  @override
+  void rejectChatAccess(String token) {
+    expect(token, 'fixture-permit');
+    rejected++;
+  }
+}
+
 void _registerChatServerConnection() {
   for (final status in [401, 403, 429, 503]) {
     test('系统WebSocket握手保留HTTP$status且不额外探测', () async {
       final client = _HandshakeHttpClient(status);
+      final sessions = _HandshakeSessions();
       await HttpOverrides.runZoned(() async {
         final transport = ChatConnection(
           identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
-          accessProvider: () async => _access(),
+          accessProvider: () async => ChatAccess(
+            realtimeUrl: _access().realtimeUrl,
+            accessToken: 'fixture-permit',
+            expiresAtMillis: _access().expiresAtMillis,
+            sessions: sessions,
+          ),
         );
         await expectLater(
           transport.connect(),
@@ -712,6 +810,7 @@ void _registerChatServerConnection() {
       expect(client.requests, 1);
       expect(client.request.followRedirects, isFalse);
       expect(client.request.response.socket.destroyed, isTrue);
+      expect(sessions.rejected, status == 401 || status == 403 ? 1 : 0);
       expect(recentChatTiming(), contains(matches(
         'stage=connection_wss_upgrade .*device_ref=[a-f0-9]{12} .*'
         'method=GET route=/api/citizenserve/chat/realtime .*'

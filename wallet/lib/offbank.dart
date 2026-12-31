@@ -50,7 +50,9 @@ class OffbankNodeEndpoint {
       cidNumber == other.cidNumber &&
       peerId == other.peerId &&
       rpcDomain == other.rpcDomain &&
-      rpcPort == other.rpcPort;
+      rpcPort == other.rpcPort &&
+      registeredAt == other.registeredAt &&
+      registeredBy == other.registeredBy;
 }
 
 /// 节点来自已验证区块。名称只供展示，不参与路由或授权。 / The node comes from the verified block. The name is for display only, and does not participate in routing or authorization.
@@ -102,6 +104,7 @@ class OffbankCandidate {
 /// 展示，不参与清算行资格判断。关键操作每次重新读链，不保留长 TTL 权限缓存。 / Display, do not participate in the qualification judgment of the liquidation offbank. The key operation rereads the chain every time, and does not keep the long TTL permission cache.
 class OffbankDirectory {
   final CitizenNetwork? _network;
+  final CitizenSdk? _chain;
   CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
   OffbankDirectory({
     CitizenSdk? chain,
@@ -124,6 +127,7 @@ class OffbankDirectory {
     )?
     getStorageBatch,
   }) : _network = network ?? chain?.network,
+       _chain = chain,
        _repository = institutionRepository,
        _getFinalizedHead =
            getFinalizedHead ??
@@ -236,6 +240,38 @@ class OffbankDirectory {
     final finalized = await _getFinalizedHead();
     final runtime = await _getRuntimeContext(finalized);
     return _readEndpoint(finalized, runtime, cidNumber);
+  }
+
+  Future<Map<String, dynamic>> request(
+    OffbankNodeEndpoint endpoint, String path, String body, {
+    String? token, String? cookie, String? proof,
+  }) async {
+    final latest = await fetchEndpoint(endpoint.cidNumber);
+    if (latest == null || !latest.sameTarget(endpoint)) {
+      throw StateError('清算行端点已变化');
+    }
+    final sdk = _chain;
+    if (sdk == null) throw StateError('银行安全传输不可用');
+    final raw = await sdk.offbankRequest(jsonEncode({
+      'identity': {
+        'genesisHash': network.genesisHash.replaceFirst(RegExp(r'^0x'), ''),
+        'offbankCid': endpoint.cidNumber,
+        'peerId': endpoint.peerId,
+      },
+      'domain': endpoint.rpcDomain,
+      'port': endpoint.rpcPort,
+      'path': path,
+      'body': body,
+      'token': token,
+      'cookie': cookie,
+      'proof': proof,
+    }));
+    final result = jsonDecode(raw) as Map<String, dynamic>;
+    final reply = result['reply'];
+    if (reply is! Map<String, dynamic>) {
+      throw StateError(result['error'] as String? ?? '银行安全传输不可用');
+    }
+    return reply;
   }
 
   Future<OffbankNodeEndpoint?> _readEndpoint(

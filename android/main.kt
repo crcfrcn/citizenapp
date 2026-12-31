@@ -186,6 +186,23 @@ private class LaunchArtwork(context: Context, private val onFirstDraw: () -> Uni
     }
 }
 
+// 清算行设备会话只使用 AndroidKeyStore 内不可导出的签名密钥。
+private fun offbankDeviceKey(scope: String): java.security.KeyStore.PrivateKeyEntry {
+    require(scope.matches(Regex("[0-9a-f]{64}")))
+    val alias = "citizenapp.offbank.$scope"
+    val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    if (!store.containsAlias(alias)) {
+        java.security.KeyPairGenerator.getInstance("EC", "AndroidKeyStore").apply {
+            initialize(android.security.keystore.KeyGenParameterSpec.Builder(
+                alias, android.security.keystore.KeyProperties.PURPOSE_SIGN
+            ).setAlgorithmParameterSpec(java.security.spec.ECGenParameterSpec("secp256r1"))
+                .setDigests(android.security.keystore.KeyProperties.DIGEST_SHA256).build())
+            generateKeyPair()
+        }
+    }
+    return store.getEntry(alias, null) as java.security.KeyStore.PrivateKeyEntry
+}
+
 class MainActivity : FlutterFragmentActivity() {
     private var sdkChannel: CitizenAppSdkChannel? = null
     private val securityChannelName = "citizenapp/security"
@@ -470,6 +487,33 @@ class MainActivity : FlutterFragmentActivity() {
                         // 先回复 Dart，下一轮主线程消息再移除任务，避免通道响应被销毁截断。 / Reply to Dart first, and then remove the task in the next round of the main thread message to avoid the channel response being destroyed and truncated.
                         result.success(null)
                         window.decorView.post { finishAndRemoveTask() }
+                    }
+                    "offbankDeviceKey", "offbankDeviceSign" -> {
+                        try {
+                            val scope = call.argument<String>("scope") ?: error("缺少密钥用途")
+                            val key = offbankDeviceKey(scope)
+                            if (call.method == "offbankDeviceSign") {
+                                val message = call.argument<String>("message")?.toByteArray(Charsets.UTF_8)
+                                    ?: error("缺少签名原文")
+                                require(message.size <= 512)
+                                result.success(java.security.Signature.getInstance("SHA256withECDSA").run {
+                                    initSign(key.privateKey)
+                                    update(message)
+                                    sign()
+                                })
+                            } else {
+                                val publicKey = key.certificate.publicKey as java.security.interfaces.ECPublicKey
+                                fun coordinate(value: java.math.BigInteger): ByteArray {
+                                    val bytes = value.toByteArray()
+                                    val significant = if (bytes.size == 33 && bytes[0] == 0.toByte()) bytes.copyOfRange(1, 33) else bytes
+                                    require(significant.size <= 32)
+                                    return ByteArray(32 - significant.size) + significant
+                                }
+                                result.success(byteArrayOf(4) + coordinate(publicKey.w.affineX) + coordinate(publicKey.w.affineY))
+                            }
+                        } catch (_: Exception) {
+                            result.error("offbank_device", "本机清算会话密钥不可用", null)
+                        }
                     }
                     "isDeviceRooted" -> {
                         result.success(checkRoot())
@@ -1457,6 +1501,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "verify"->ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
             "encodeSigningPayload"->ready(CitizenSdk.encodePayload(payload(a)))
             "encodeAccountId"->ready(s.qrEncodeAccountId(hex(text(a,"accountId"))))
+            "offbankRequest" -> future(s.offbankRequest(text(a,"request")))
             "parseQr"->ready(wire(s.qrParse(text(a,"text"))))
             "parseForPurpose"->ready(wire(s.parseForPurpose(text(a,"text"),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()})))
             "encodeDocument"->ready(wire(if(org.json.JSONObject(text(a,"input")).getInt("kind")==5)s.qrParse(s.qrEncodeAccountId(hex(org.json.JSONObject(text(a,"input")).getString("account_id")))) else s.qrEncodeDocument(content(a))))

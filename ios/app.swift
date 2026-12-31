@@ -158,6 +158,28 @@ import UserNotifications
       case "finishEmergencyWipe":
         self?.endEmergencyWipeBackgroundTask()
         result(nil)
+      case "offbankDeviceKey", "offbankDeviceSign":
+        do {
+          guard let args = call.arguments as? [String: Any], let scope = args["scope"] as? String else {
+            throw NSError(domain: "OffbankDevice", code: 1)
+          }
+          let key = try offbankDeviceKey(scope)
+          if call.method == "offbankDeviceSign" {
+            guard let message = args["message"] as? String, message.utf8.count <= 512,
+                  let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, Data(message.utf8) as CFData, nil) else {
+              throw NSError(domain: "OffbankDevice", code: 2)
+            }
+            result(FlutterStandardTypedData(bytes: signature as Data))
+          } else {
+            guard let publicKey = SecKeyCopyPublicKey(key),
+                  let data = SecKeyCopyExternalRepresentation(publicKey, nil) else {
+              throw NSError(domain: "OffbankDevice", code: 3)
+            }
+            result(FlutterStandardTypedData(bytes: data as Data))
+          }
+        } catch {
+          result(FlutterError(code: "offbank_device", message: "本机清算会话密钥不可用", details: nil))
+        }
       case "isDeviceRooted":
         result(AppDelegate.checkJailbreak())
       default:
@@ -925,6 +947,38 @@ final class SystemProtectedDataChannel {
 
 // App通道仅投影正式SDK公开结果与受控资源，不访问Core内部句柄。
 @MainActor
+// 设备会话密钥仅驻留本机安全隔区，签署结果才交给清算行。
+private func offbankDeviceKey(_ scope: String) throws -> SecKey {
+  guard scope.utf8.count == 64, scope.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+    throw NSError(domain: "OffbankDevice", code: 1)
+  }
+  let tag = Data(("citizenapp.offbank." + scope).utf8)
+  let query: [String: Any] = [
+    kSecClass as String: kSecClassKey,
+    kSecAttrApplicationTag as String: tag,
+    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+    kSecReturnRef as String: true,
+  ]
+  var existing: CFTypeRef?
+  let status = SecItemCopyMatching(query as CFDictionary, &existing)
+  if status == errSecSuccess, let existing { return (existing as! SecKey) }
+  guard status == errSecItemNotFound,
+        let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .privateKeyUsage, nil),
+        let key = SecKeyCreateRandomKey([
+          kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+          kSecAttrKeySizeInBits as String: 256,
+          kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+          kSecPrivateKeyAttrs as String: [
+            kSecAttrIsPermanent as String: true,
+            kSecAttrApplicationTag as String: tag,
+            kSecAttrAccessControl as String: access,
+          ],
+        ] as CFDictionary, nil) else {
+    throw NSError(domain: "OffbankDevice", code: 2)
+  }
+  return key
+}
+
 private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
   private let channel: FlutterMethodChannel
   private let eventChannel: FlutterEventChannel
@@ -1299,6 +1353,9 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "wordSuggestions": return try sdk.wordSuggestions(text(a, "prefix"))
     case "cancelSigning": return try sdk.cancelSigning(sessionID: text(a, "signingSession"))
     case "encodeAccountId": return try sdk.qrEncodeAccountID(hex(text(a, "accountId")))
+    case "offbankRequest":
+      let request = try text(a, "request")
+      return try await Task.detached { try CitizenSdk.offbankRequest(request) }.value
     case "parseQr": return try wire(sdk.qrParse(text(a, "text")))
     case "parseForPurpose": return try wire(sdk.parseForPurpose(text(a, "text"), purpose: CitizenQRScanPurpose(rawValue: UInt8(number(a, "purpose")))!))
     case "encodeDocument": return try wire(sdk.qrEncodeDocument(content(a)))

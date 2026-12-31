@@ -106,8 +106,8 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
 
   bool _submissionAttempted = false;
 
-  late OffbankRpc _nodeRpc =
-      widget.nodeRpc ?? OffbankRpc(widget.offbankOrigin);
+  late OffbankRpc _nodeRpc;
+  late String _origin = widget.offbankOrigin;
 
   @override
   void initState() {
@@ -152,9 +152,10 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
 
   Future<void> _verifyOffbanks(OffbankDirectory directory, String offbank) async {
     final payer = await directory.current(widget.wallet.accountId, offbank);
-    if (payer == null || payer.endpoint.origin != _nodeRpc.origin) {
+    if (payer == null || payer.endpoint.origin != _origin) {
       throw StateError('付款账户或清算行已变化');
     }
+    _nodeRpc = widget.nodeRpc ?? OffbankRpc.verified(directory,payer.endpoint);
     final recipient = citizenAccountIdFromBytes(
       citizenAccountIdBytesFromCc58(directory.network, widget.toAddress.trim()),
     );
@@ -475,7 +476,7 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
                 setState(() {
                   _state = _PageState.loading;
                   _payerOffbankCid = cid;
-                  _nodeRpc = OffbankRpc(row.endpoint.origin);
+                  _origin = row.endpoint.origin;
                 });
                 _loadPrerequisites();
               },
@@ -686,7 +687,7 @@ Future<MandateProof?> checkoutMandate(
     final offbank = await directory.current(wallet, cid);
     if (offbank == null) throw const FormatException('付款行不可用');
     final origin = offbank.endpoint.origin;
-    final rpc = OffbankRpc(origin);
+    final rpc = OffbankRpc.verified(directory,offbank.endpoint);
     if (await rpc.queryAccount(cid, wallet) == null) {
       throw const FormatException('付款账户不可用');
     }

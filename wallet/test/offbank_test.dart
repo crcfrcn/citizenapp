@@ -21,6 +21,21 @@ import '../../system/test/language.dart';
 import 'package:flutter/material.dart';
 
 void main() {
+  test('统一域名不把两个机构或重登记视为同一清算行', () {
+    OffbankNodeEndpoint endpoint(String cid, int registration, {int port = 443}) =>
+        OffbankNodeEndpoint(
+          cidNumber: cid, peerId: 'fixture-peer', rpcDomain: 'offbanks.crcfrcn.com',
+          rpcPort: port, registeredAt: registration, registeredBy: _accountA,
+        );
+    final a = endpoint('fixture-a', 8);
+    final b = endpoint('fixture-b', 8);
+    expect(a.origin, b.origin);
+    expect(a.sameTarget(b), isFalse);
+    expect(a.sameTarget(endpoint('fixture-a', 9)), isFalse);
+    expect(a.sameTarget(endpoint('fixture-a', 8)), isTrue);
+    expect(endpoint('fixture-a', 8, port: 9443).origin, endsWith(':9443'));
+  });
+
   group('offbank_prefs_test', _registerPrefs);
   group('offbank_settings_page_test', _registerSettings);
 }
@@ -258,7 +273,7 @@ void _registerSettings() {
     expect(directory.queries, [_offbankB.toLowerCase()]);
     await tester.tap(find.widgetWithText(ListTile, _offbankB));
     await tester.pumpAndSettle();
-    expect(find.text('确认开户'), findsOneWidget);
+    expect(find.text('开户并登录本行'), findsOneWidget);
     expect(find.byType(OffbankSearchPage), findsOneWidget);
     expect(find.text('搜索'), findsOneWidget);
     expect(find.textContaining(_offbankB), findsWidgets);
